@@ -24,10 +24,16 @@ class BrowserSession:
         headless: bool = True,
         extra_headers: Optional[dict[str, str]] = None,
         storage_state: Optional[str] = None,
+        secret: Optional[str] = None,
+        user_id: Optional[str] = None,
+        run_id: Optional[str] = None,
     ) -> None:
         self._headless = headless
         self._extra_headers = dict(extra_headers or {})
         self._storage_state = storage_state
+        self._secret = secret
+        self._user_id = user_id
+        self._run_id = run_id
         self._pw: Optional[Playwright] = None
         self._ctx: Optional[BrowserContext] = None
         self._page: Optional[Page] = None
@@ -37,13 +43,30 @@ class BrowserSession:
     def __enter__(self) -> "BrowserSession":
         self._pw = sync_playwright().start()
         browser = self._pw.chromium.launch(headless=self._headless)
+        # Only set static extra_http_headers if we're not using the route-based signing.
+        static_headers = self._extra_headers if not (self._secret and self._user_id and self._run_id) else {}
         self._ctx = browser.new_context(
-            extra_http_headers=self._extra_headers,
+            extra_http_headers=static_headers,
             storage_state=self._storage_state,
         )
         self._page = self._ctx.new_page()
         self._page.on("console", self._on_console)
         self._page.on("response", self._on_response)
+
+        if self._secret and self._user_id and self._run_id:
+            from .hmac_signing import build_test_mode_headers
+
+            def _sign(route, request):
+                headers = dict(request.headers)
+                headers.update(build_test_mode_headers(
+                    secret=self._secret, user_id=self._user_id, run_id=self._run_id
+                ))
+                if self._extra_headers:
+                    headers.update(self._extra_headers)
+                route.continue_(headers=headers)
+
+            self._ctx.route("**/*", _sign)
+
         return self
 
     def __exit__(self, *_: Any) -> None:

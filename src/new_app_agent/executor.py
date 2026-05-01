@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import logging
-import signal
-from contextlib import contextmanager
+import time
 from importlib.resources import files
-from typing import Any, Iterable, Optional
+from typing import Any
 from uuid import UUID
 
 import anthropic
 
 from .browser_tools import BrowserSession
 from .executor_tools import TOOL_DEFINITIONS, ToolDispatcher, _Done
-from .hmac_signing import build_test_mode_headers
 from .models import (
     AuthHealthResult,
     CleanupResult,
@@ -57,22 +55,6 @@ def _user_prompt(scenario: Scenario, persona: Persona, target_url: str, brief_te
     )
 
 
-@contextmanager
-def _scenario_timeout(seconds: int):
-    """Linux-only signal-based timeout. On Windows this is a no-op (acceptable for now)."""
-    if seconds <= 0 or not hasattr(signal, "SIGALRM"):
-        yield
-        return
-    def _raise(signum, frame):
-        raise TimeoutError(f"scenario exceeded {seconds}s")
-    prev = signal.signal(signal.SIGALRM, _raise)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, prev)
-
 
 def run_scenario(
     *,
@@ -96,53 +78,54 @@ def run_scenario(
     final_status = ScenarioStatus.INCONCLUSIVE
     final_summary = "scenario did not call end_scenario"
 
-    try:
-        with _scenario_timeout(timeout_seconds):
-            for _ in range(max_iterations):
-                resp = client.messages.create(
-                    model=model,
-                    max_tokens=4096,
-                    system=_executor_system(),
-                    tools=TOOL_DEFINITIONS,
-                    messages=messages,
+    deadline = time.monotonic() + timeout_seconds if timeout_seconds > 0 else None
+
+    for _ in range(max_iterations):
+        if deadline is not None and time.monotonic() > deadline:
+            final_summary = f"scenario timed out after {timeout_seconds}s"
+            break
+        resp = client.messages.create(
+            model=model,
+            max_tokens=4096,
+            system=_executor_system(),
+            tools=TOOL_DEFINITIONS,
+            messages=messages,
+        )
+        tool_uses = [b for b in resp.content if getattr(b, "type", None) == "tool_use"]
+        # Append assistant message verbatim (mocks return MagicMock; build a serialisable shape).
+        messages.append({"role": "assistant", "content": [
+            {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input}
+            for b in tool_uses
+        ]})
+        if not tool_uses:
+            final_summary = "model emitted no tool calls"
+            break
+        tool_results = []
+        for b in tool_uses:
+            try:
+                out = dispatcher.dispatch(b.name, b.input)
+                tool_results.append({
+                    "type": "tool_result", "tool_use_id": b.id,
+                    "content": _safe_json(out),
+                })
+                if isinstance(out, dict) and "error" in out:
+                    consecutive_errors += 1
+                else:
+                    consecutive_errors = 0
+            except _Done as done:
+                final_status = ScenarioStatus(done.status)
+                final_summary = done.summary
+                return ScenarioResult(
+                    scenario_id=scenario.id,
+                    status=final_status,
+                    summary=final_summary,
+                    log=dispatcher.log,
+                    findings=dispatcher.findings,
                 )
-                tool_uses = [b for b in resp.content if getattr(b, "type", None) == "tool_use"]
-                # Append assistant message verbatim (mocks return MagicMock; build a serialisable shape).
-                messages.append({"role": "assistant", "content": [
-                    {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input}
-                    for b in tool_uses
-                ]})
-                if not tool_uses:
-                    final_summary = "model emitted no tool calls"
-                    break
-                tool_results = []
-                for b in tool_uses:
-                    try:
-                        out = dispatcher.dispatch(b.name, b.input)
-                        tool_results.append({
-                            "type": "tool_result", "tool_use_id": b.id,
-                            "content": _safe_json(out),
-                        })
-                        if isinstance(out, dict) and "error" in out:
-                            consecutive_errors += 1
-                        else:
-                            consecutive_errors = 0
-                    except _Done as done:
-                        final_status = ScenarioStatus(done.status)
-                        final_summary = done.summary
-                        return ScenarioResult(
-                            scenario_id=scenario.id,
-                            status=final_status,
-                            summary=final_summary,
-                            log=dispatcher.log,
-                            findings=dispatcher.findings,
-                        )
-                messages.append({"role": "user", "content": tool_results})
-                if consecutive_errors >= 3:
-                    final_summary = "aborted after 3 consecutive tool errors"
-                    break
-    except TimeoutError:
-        final_summary = f"scenario timed out after {timeout_seconds}s"
+        messages.append({"role": "user", "content": tool_results})
+        if consecutive_errors >= 3:
+            final_summary = "aborted after 3 consecutive tool errors"
+            break
 
     return ScenarioResult(
         scenario_id=scenario.id,

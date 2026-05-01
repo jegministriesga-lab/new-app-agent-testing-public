@@ -49,6 +49,16 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "browser_wait_for",
+        "description": "Wait until text appears on the page (up to 5 seconds).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "browser_screenshot",
         "description": "Take a screenshot of the current page; returned as base64.",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -136,6 +146,10 @@ class ToolDispatcher:
         png = self.session.screenshot()
         return {"screenshot_b64": base64.b64encode(png).decode("ascii")}
 
+    def _browser_wait_for(self, text: str):
+        self.session.wait_for(text)
+        return {"ok": True}
+
     def _record_finding(
         self,
         *,
@@ -146,12 +160,13 @@ class ToolDispatcher:
         include_screenshot: bool = False,
         repro_steps: list[str] | None = None,
     ):
+        snap = self.session.observe()
         ev = Evidence(
             screenshot_b64=base64.b64encode(self.session.screenshot()).decode("ascii")
             if include_screenshot
             else None,
-            console_errors=list(self.session.observe()["console_errors"]),
-            network_errors=list(self.session.observe()["network_errors"]),
+            console_errors=list(snap["console_errors"]),
+            network_errors=list(snap["network_errors"]),
             repro_steps=list(repro_steps or []),
         )
         f = Finding(

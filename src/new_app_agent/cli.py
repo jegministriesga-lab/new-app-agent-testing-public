@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sys
@@ -18,8 +17,7 @@ import click
 from .config import Config, ConfigError
 from .executor import auth_health_check, cleanup_run, run_scenario
 from .browser_tools import BrowserSession
-from .hmac_signing import build_test_mode_headers
-from .models import RunMetadata, RunResult, ScenarioResult, ScenarioStatus
+from .models import CleanupResult, RunMetadata, RunResult, ScenarioResult, ScenarioStatus
 from .pco_auth import PersonaCredential
 from .planner import plan_from_brief, PlannerError
 from .report_render import ReportData, render_html, render_markdown
@@ -111,40 +109,55 @@ def execute_cmd(plan_path: Path, brief_path: Path, out_prefix: Optional[str], he
 
     client = anthropic.Anthropic(api_key=cfg.anthropic_api_key)
     scenario_results: list[ScenarioResult] = []
-    for scenario in plan.scenarios:
-        persona = next((p for p in plan.personas if p.id == scenario.persona), None)
-        if persona is None or persona.id not in sessions:
-            scenario_results.append(ScenarioResult(
-                scenario_id=scenario.id,
-                status=ScenarioStatus.INCONCLUSIVE,
-                summary=f"persona {scenario.persona} unavailable (auth failed)",
-            ))
-            continue
-        # Per-scenario headers must reflect the persona's pco_id.
-        per_persona_headers = build_test_mode_headers(
-            secret=cfg.test_mode_hmac_secret,
-            user_id=persona.pco_id,
-            run_id=str(run_id),
-        )
-        with BrowserSession(
-            headless=not headed,
-            extra_headers=per_persona_headers,
-            storage_state=_storage_state_to_path(sessions[persona.id].storage_state_json),
-        ) as sess:
-            result = run_scenario(
-                client=client,
-                scenario=scenario,
-                persona=persona,
-                target_url=plan.target_url,
-                brief_text=brief_text,
-                session=sess,
-                model=cfg.executor_model,
-            )
-        scenario_results.append(result)
+    cleanup: CleanupResult = CleanupResult(success=False, error="execute did not reach cleanup")
+    created_state_files: list[str] = []
 
-    cleanup = cleanup_run(
-        base_url=plan.target_url, secret=cfg.test_mode_hmac_secret, run_id=run_id
-    )
+    def _storage_state_to_path_local(state_json: str) -> str:
+        import tempfile
+        fd, p = tempfile.mkstemp(suffix=".json", prefix="storage_state_")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(state_json)
+        created_state_files.append(p)
+        return p
+
+    try:
+        for scenario in plan.scenarios:
+            persona = next((p for p in plan.personas if p.id == scenario.persona), None)
+            if persona is None or persona.id not in sessions:
+                scenario_results.append(ScenarioResult(
+                    scenario_id=scenario.id,
+                    status=ScenarioStatus.INCONCLUSIVE,
+                    summary=f"persona {scenario.persona} unavailable (auth failed)",
+                ))
+                continue
+            with BrowserSession(
+                headless=not headed,
+                secret=cfg.test_mode_hmac_secret,
+                user_id=persona.pco_id,
+                run_id=str(run_id),
+                storage_state=_storage_state_to_path_local(sessions[persona.id].storage_state_json),
+            ) as sess:
+                result = run_scenario(
+                    client=client,
+                    scenario=scenario,
+                    persona=persona,
+                    target_url=plan.target_url,
+                    brief_text=brief_text,
+                    session=sess,
+                    model=cfg.executor_model,
+                )
+            scenario_results.append(result)
+    finally:
+        cleanup = cleanup_run(
+            base_url=plan.target_url, secret=cfg.test_mode_hmac_secret, run_id=run_id,
+        )
+        click.echo(f"Cleanup: {'OK' if cleanup.success else 'FAILED — ' + (cleanup.error or '')}")
+        for path in created_state_files:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
     finished = datetime.now(timezone.utc)
     duration = time.perf_counter() - started_perf
     metadata = RunMetadata(
@@ -186,9 +199,3 @@ def _pre_run_status(target_url: str, secret: str, run_id) -> int:
         return 0  # fail-open: don't block on a status endpoint blip
 
 
-def _storage_state_to_path(state_json: str) -> str:
-    import tempfile, os as _os
-    fd, p = tempfile.mkstemp(suffix=".json", prefix="storage_state_")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(state_json)
-    return p
