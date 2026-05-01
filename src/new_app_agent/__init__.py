@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from new-app-agent!")
+"""new-app-agent — pre-launch functional QA agent."""
