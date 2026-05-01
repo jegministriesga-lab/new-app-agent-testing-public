@@ -14,6 +14,7 @@ from new_app_agent.models import (
     RunResult,
     AuthHealthResult,
     CleanupResult,
+    PlannerOutput,
 )
 
 
@@ -173,3 +174,11 @@ def test_test_plan_rejects_empty_scenarios():
             personas=[Persona(id="admin", description="x", custom_fields={})],
             scenarios=[],  # empty
         )
+
+
+def test_planner_output_json_schema_has_required_fields():
+    schema = PlannerOutput.model_json_schema()
+    assert schema["type"] == "object"
+    assert "app" in schema["required"]
+    assert "personas" in schema["required"]
+    assert "scenarios" in schema["required"]

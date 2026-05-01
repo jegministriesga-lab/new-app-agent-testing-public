@@ -151,3 +151,32 @@ class RunResult(BaseModel):
     scenario_results: list[ScenarioResult]
     cleanup: CleanupResult
     plan: TestPlan
+
+
+class PlannerPersona(BaseModel):
+    """Persona shape produced by the planner (no pco_id yet)."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    description: str
+    custom_fields: dict[str, str] = Field(default_factory=dict)
+
+
+class PlannerScenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    title: str
+    persona: str
+    test_for: list[TestCategory] = Field(min_length=1)
+    expected_outcome: str
+
+
+class PlannerOutput(BaseModel):
+    """Raw structured output from the planner Claude call."""
+    model_config = ConfigDict(extra="forbid")
+
+    app: str
+    personas: list[PlannerPersona]
+    scenarios: list[PlannerScenario]
+    concerns: list[str] = Field(default_factory=list)
