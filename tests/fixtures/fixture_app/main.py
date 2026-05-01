@@ -150,7 +150,7 @@ def status(request: Request):
         raise HTTPException(401, "test-mode required")
     with _session() as s:
         live = (
-            s.query(RequestRow).filter(RequestRow.test_run_id == ctx.run_id).count()
-            + s.query(AuditLog).filter(AuditLog.test_run_id == ctx.run_id).count()
+            s.query(RequestRow).filter(RequestRow.is_test == True).count()  # noqa: E712
+            + s.query(AuditLog).filter(AuditLog.is_test == True).count()  # noqa: E712
         )
     return {"live_test_records": live}

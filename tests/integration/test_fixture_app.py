@@ -17,6 +17,19 @@ def _headers(user_id: str, run_id: str) -> dict[str, str]:
     )
 
 
+@pytest.fixture(autouse=True)
+def _clean_test_records():
+    """Reset the fixture DB before each test by deleting all is_test=true records."""
+    from tests.fixtures.fixture_app.db import AuditLog, Request as RequestRow
+    from tests.fixtures.fixture_app.main import engine
+    from sqlalchemy.orm import Session
+    with Session(engine, expire_on_commit=False) as s:
+        s.query(AuditLog).filter(AuditLog.is_test == True).delete()  # noqa: E712
+        s.query(RequestRow).filter(RequestRow.is_test == True).delete()  # noqa: E712
+        s.commit()
+    yield
+
+
 def test_unauthenticated_me_returns_401():
     client = TestClient(app)
     assert client.get("/me").status_code == 401
