@@ -1,0 +1,53 @@
+"""Phase 3 — Claude-driven executive summary; deterministic rendering elsewhere."""
+
+from __future__ import annotations
+
+import logging
+from importlib.resources import files
+
+import anthropic
+from pydantic import BaseModel, ConfigDict
+
+from .models import RunResult
+
+log = logging.getLogger(__name__)
+
+
+class _SummaryOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    executive_summary: str
+
+
+_TOOL = {
+    "name": "emit_summary",
+    "description": "Emit the executive summary.",
+    "input_schema": _SummaryOut.model_json_schema(),
+}
+
+
+def _system() -> str:
+    return (files("new_app_agent.prompts") / "reporter_system.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def generate_executive_summary(
+    *, client: anthropic.Anthropic, run: RunResult, model: str
+) -> str:
+    payload = run.model_dump_json()
+    try:
+        resp = client.messages.create(
+            model=model,
+            max_tokens=1024,
+            system=_system(),
+            tools=[_TOOL],
+            tool_choice={"type": "tool", "name": "emit_summary"},
+            messages=[{"role": "user", "content": payload}],
+        )
+        for block in resp.content:
+            if getattr(block, "type", None) == "tool_use" and block.name == "emit_summary":
+                out = _SummaryOut.model_validate(block.input)
+                return out.executive_summary
+    except Exception as e:  # pragma: no cover — defensive
+        log.warning("reporter Claude call failed: %s", e)
+    return "Summary unavailable — see findings list below."

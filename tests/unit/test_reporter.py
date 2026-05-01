@@ -1,0 +1,72 @@
+from datetime import datetime
+from unittest.mock import MagicMock
+from uuid import UUID
+
+from new_app_agent.models import (
+    AuthHealthResult,
+    CleanupResult,
+    Finding,
+    Persona,
+    RunMetadata,
+    RunResult,
+    Scenario,
+    ScenarioResult,
+    ScenarioStatus,
+    Severity,
+    TestCategory,
+    TestPlan,
+)
+from new_app_agent.reporter import generate_executive_summary
+
+
+def _run() -> RunResult:
+    plan = TestPlan(
+        version=1, app="x", brief_path="./b.md", target_url="https://x.local",
+        generated_at=datetime(2026, 5, 1, 14, 0, 0),
+        personas=[Persona(id="a", description="a", pco_id="1", custom_fields={})],
+        scenarios=[Scenario(id="s01", title="x", persona="a",
+                            test_for=[TestCategory.UI_BREAKAGE], expected_outcome="x")],
+    )
+    return RunResult(
+        metadata=RunMetadata(run_id=UUID(int=1), app="x", brief_path="./b.md",
+                             target_url="https://x.local",
+                             started_at=datetime(2026, 5, 1, 14, 0, 0),
+                             finished_at=datetime(2026, 5, 1, 14, 1, 0),
+                             duration_seconds=60.0),
+        auth_health=[AuthHealthResult(persona_id="a", success=True)],
+        scenario_results=[ScenarioResult(scenario_id="s01", status=ScenarioStatus.PASS,
+                                         summary="ok", log=[], findings=[])],
+        cleanup=CleanupResult(success=True, deleted_counts={}),
+        plan=plan,
+    )
+
+
+def _stub_response(text: str):
+    block = MagicMock()
+    block.type = "tool_use"
+    block.name = "emit_summary"
+    block.input = {"executive_summary": text}
+    resp = MagicMock()
+    resp.content = [block]
+    return resp
+
+
+def test_generate_executive_summary_calls_claude_and_returns_text():
+    client = MagicMock()
+    client.messages.create.return_value = _stub_response("All clear.")
+    summary = generate_executive_summary(
+        client=client, run=_run(), model="claude-opus-4-7"
+    )
+    assert summary == "All clear."
+    client.messages.create.assert_called_once()
+
+
+def test_generate_executive_summary_falls_back_when_malformed():
+    client = MagicMock()
+    bad = MagicMock()
+    bad.content = []  # no tool_use block
+    client.messages.create.return_value = bad
+    summary = generate_executive_summary(
+        client=client, run=_run(), model="claude-opus-4-7"
+    )
+    assert "summary unavailable" in summary.lower()
