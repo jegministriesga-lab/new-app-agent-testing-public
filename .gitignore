@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Run artifacts
+test-plan.yaml
+findings-*.html
+findings-*.md
+findings-*-screenshots/
+storage_state_*.json
+
+# Secrets / config
+.env
+*.env.local
+
+# OS
+.DS_Store
+Thumbs.db
