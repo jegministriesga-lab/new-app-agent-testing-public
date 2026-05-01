@@ -14,6 +14,9 @@ findings-*.md
 findings-*-screenshots/
 storage_state_*.json
 
+# SQLite databases (e.g. fixture_app.db created during tests)
+*.db
+
 # Secrets / config
 .env
 *.env.local
