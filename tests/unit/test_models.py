@@ -112,3 +112,64 @@ def test_test_plan_round_trips():
     json_str = plan.model_dump_json()
     plan2 = TestPlan.model_validate_json(json_str)
     assert plan2 == plan
+
+
+def test_persona_id_rejects_digits_only():
+    with pytest.raises(ValidationError):
+        Persona(id="123", description="x", custom_fields={})
+
+
+def test_persona_id_rejects_leading_digit():
+    with pytest.raises(ValidationError):
+        Persona(id="1abc", description="x", custom_fields={})
+
+
+def test_scenario_id_must_be_slug():
+    with pytest.raises(ValidationError):
+        Scenario(
+            id="not a slug!",
+            title="x",
+            persona="admin",
+            test_for=[TestCategory.UI_BREAKAGE],
+            expected_outcome="x",
+        )
+
+
+def test_scenario_id_rejects_leading_digit():
+    with pytest.raises(ValidationError):
+        Scenario(
+            id="01_first",  # starts with a digit
+            title="x",
+            persona="admin",
+            test_for=[TestCategory.UI_BREAKAGE],
+            expected_outcome="x",
+        )
+
+
+def test_test_plan_rejects_empty_personas():
+    with pytest.raises(ValidationError):
+        TestPlan(
+            version=1,
+            app="x",
+            brief_path="./b.md",
+            target_url="https://x.local",
+            generated_at=datetime(2026, 5, 1, 14, 0, 0),
+            personas=[],  # empty
+            scenarios=[
+                Scenario(id="s01", title="x", persona="a",
+                         test_for=[TestCategory.UI_BREAKAGE], expected_outcome="x")
+            ],
+        )
+
+
+def test_test_plan_rejects_empty_scenarios():
+    with pytest.raises(ValidationError):
+        TestPlan(
+            version=1,
+            app="x",
+            brief_path="./b.md",
+            target_url="https://x.local",
+            generated_at=datetime(2026, 5, 1, 14, 0, 0),
+            personas=[Persona(id="admin", description="x", custom_fields={})],
+            scenarios=[],  # empty
+        )

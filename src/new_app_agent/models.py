@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_SLUG_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*")
 
 
 class TestCategory(str, Enum):
@@ -41,8 +44,8 @@ class Persona(BaseModel):
     @field_validator("id")
     @classmethod
     def _slug(cls, v: str) -> str:
-        if not v.replace("_", "").replace("-", "").isalnum():
-            raise ValueError("persona id must be a slug (alphanumeric, _, -)")
+        if not _SLUG_RE.fullmatch(v):
+            raise ValueError("id must be a slug starting with a letter (alphanumeric, _, -)")
         return v
 
 
@@ -54,6 +57,13 @@ class Scenario(BaseModel):
     persona: str  # references Persona.id
     test_for: list[TestCategory] = Field(min_length=1)
     expected_outcome: str
+
+    @field_validator("id")
+    @classmethod
+    def _slug(cls, v: str) -> str:
+        if not _SLUG_RE.fullmatch(v):
+            raise ValueError("id must be a slug starting with a letter (alphanumeric, _, -)")
+        return v
 
 
 class Concern(BaseModel):
@@ -69,8 +79,8 @@ class TestPlan(BaseModel):
     brief_path: str
     target_url: str
     generated_at: datetime
-    personas: list[Persona]
-    scenarios: list[Scenario]
+    personas: list[Persona] = Field(min_length=1)
+    scenarios: list[Scenario] = Field(min_length=1)
     concerns: list[Concern] = Field(default_factory=list)
 
 
