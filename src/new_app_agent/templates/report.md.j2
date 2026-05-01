@@ -1,0 +1,45 @@
+# {{ data.run.metadata.app }} — Pre-Launch QA Report
+
+**Run ID:** {{ data.run.metadata.run_id }}
+**Target:** {{ data.run.metadata.target_url }}
+**Started:** {{ data.run.metadata.started_at }}
+**Duration:** {{ "%.1f"|format(data.run.metadata.duration_seconds) }}s
+
+## Status
+
+- Critical: {{ data.severity_counts.critical }}
+- High: {{ data.severity_counts.high }}
+- Medium: {{ data.severity_counts.medium }}
+- Low: {{ data.severity_counts.low }}
+
+**Cleanup:** {% if data.run.cleanup.success %}✓ Complete{% else %}✗ FAILED — manual sweep required{% endif %}
+**Auth health:** {% for ah in data.run.auth_health %}{{ ah.persona_id }}={% if ah.success %}✓{% else %}✗{% endif %} {% endfor %}
+
+## Executive summary
+
+{{ data.executive_summary }}
+
+## Findings
+
+{% for sr in data.run.scenario_results %}{% for f in sr.findings %}
+### **{{ f.severity.value.upper() }}** — {{ f.title }}
+- **Category:** {{ f.category.value }}
+- **Persona:** {{ f.persona_id }}
+- **Scenario:** {{ f.scenario_id }}
+
+{{ f.description }}
+
+{% if f.evidence.repro_steps %}**Repro:**
+{% for step in f.evidence.repro_steps %}{{ loop.index }}. {{ step }}
+{% endfor %}{% endif %}
+{% if f.evidence.console_errors %}**Console errors:**
+{% for e in f.evidence.console_errors %}- `{{ e }}`
+{% endfor %}{% endif %}
+
+---
+{% endfor %}{% endfor %}
+
+## Scenario log summary
+
+{% for sr in data.run.scenario_results %}- **{{ sr.scenario_id }}**: {{ sr.status.value }} — {{ sr.summary }}
+{% endfor %}
