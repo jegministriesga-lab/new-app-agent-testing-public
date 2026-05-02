@@ -89,8 +89,73 @@
       </form>
     </section>
 
+    <!-- Edit app form -->
+    <section x-show="route==='edit-app'" x-transition>
+      <button @click="route='app-detail'">← back</button>
+      <h2>Edit <span x-text="currentApp?.name"></span></h2>
+      <form @submit.prevent="updateApp()">
+        <label>Name <input x-model="currentApp.name"></label>
+        <label>URL <input x-model="currentApp.url"></label>
+        <label>Brief path <input x-model="currentApp.brief_path"></label>
+        <label>Auth provider
+          <select x-model="currentApp.auth_provider">
+            <option value="pco">PCO OAuth</option>
+            <option value="supabase">Supabase Auth</option>
+            <option value="none">None</option>
+          </select>
+        </label>
+        <label x-show="currentApp.auth_provider==='supabase'">
+          Supabase URL
+          <input x-model="currentApp.auth_config.supabase_url">
+        </label>
+
+        <h3>HMAC secret</h3>
+        <label>Set new <input type="password" x-model="newHmac"></label>
+        <button type="button" @click="setHmac()">Set HMAC</button>
+        <button type="button" @click="clearHmac()" class="danger">Clear HMAC</button>
+
+        <h3>Personas</h3>
+        <template x-for="(ps, i) in currentApp.personas_seed" :key="i">
+          <div class="persona-row">
+            <input x-model="ps.id" placeholder="persona id">
+            <input x-model="ps.user_id" placeholder="user UUID">
+            <button type="button" @click="currentApp.personas_seed.splice(i, 1)">✕</button>
+          </div>
+        </template>
+        <button type="button" @click="currentApp.personas_seed.push({id: '', user_id: ''})">+ persona</button>
+
+        <h3>Per-persona credentials (PCO/Supabase)</h3>
+        <template x-for="ps in currentApp.personas_seed" :key="ps.id">
+          <div x-show="currentApp.auth_provider !== 'none'">
+            <h4 x-text="ps.id"></h4>
+            <input :placeholder="`${currentApp.auth_provider} email`" x-model="personaCreds[ps.id].email">
+            <input type="password" :placeholder="`${currentApp.auth_provider} password`" x-model="personaCreds[ps.id].password">
+            <button type="button" @click="setPersonaCreds(ps.id)">Save creds</button>
+          </div>
+        </template>
+
+        <button type="submit">Save app fields</button>
+      </form>
+    </section>
+
     <!-- Settings, plan editor, live execution: filled in later tasks -->
-    <section x-show="route==='settings'"><div id="settings-mount"></div></section>
+    <section x-show="route==='settings'" x-transition>
+      <h2>Settings</h2>
+      <h3>Anthropic API key</h3>
+      <p>Status: <span x-text="settings?.anthropic_api_key_set ? '✓ set' : '✗ not set'"></span></p>
+      <input type="password" x-model="newAnthropicKey" placeholder="sk-ant-...">
+      <button @click="saveAnthropicKey()">Save key</button>
+      <button @click="clearAnthropicKey()" class="danger">Clear</button>
+
+      <h3>Models</h3>
+      <p x-show="settings">Planner: <span x-text="settings?.models.planner"></span></p>
+      <p x-show="settings">Executor: <span x-text="settings?.models.executor"></span></p>
+      <p x-show="settings">Reporter: <span x-text="settings?.models.reporter"></span></p>
+
+      <h3>Diagnostics</h3>
+      <button @click="runDiagnostics()">Run health check</button>
+      <pre x-text="diagnostics ? JSON.stringify(diagnostics, null, 2) : ''"></pre>
+    </section>
     <section x-show="route==='plan-editor'"><div id="plan-mount"></div></section>
     <section x-show="route==='live-run'"><div id="live-mount"></div></section>
   </main>

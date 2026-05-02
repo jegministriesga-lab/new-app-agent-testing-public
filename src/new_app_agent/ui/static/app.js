@@ -10,6 +10,10 @@ function app() {
     settings: null,
     activeRunId: null,
     activeStream: null,
+    newAnthropicKey: '',
+    newHmac: '',
+    personaCreds: {},
+    diagnostics: null,
 
     async init() {
       await this.loadApps();
@@ -56,6 +60,10 @@ function app() {
       this.hmacSetForCurrent = status.hmac;
       const runs = await fetch(`/api/runs?app_id=${id}`);
       this.runs = (await runs.json()).slice(0, 20);
+      this.personaCreds = {};
+      for (const ps of this.currentApp.personas_seed) {
+        this.personaCreds[ps.id] = { email: '', password: '' };
+      }
       this.route = 'app-detail';
     },
 
@@ -79,5 +87,67 @@ function app() {
     },
 
     async startPlan(appId) { /* implemented in Task 14 */ },
+
+    async runDiagnostics() {
+      const r = await fetch('/api/health');
+      this.diagnostics = await r.json();
+    },
+
+    async saveAnthropicKey() {
+      if (!this.newAnthropicKey.trim()) return;
+      await fetch('/api/settings/anthropic-key', {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({value: this.newAnthropicKey}),
+      });
+      this.newAnthropicKey = '';
+      await this.loadSettings();
+    },
+
+    async clearAnthropicKey() {
+      await fetch('/api/settings/anthropic-key', {method: 'DELETE'});
+      await this.loadSettings();
+    },
+
+    async updateApp() {
+      const allowed = ['name', 'url', 'brief_path', 'auth_provider', 'auth_config', 'personas_seed'];
+      const body = {};
+      for (const k of allowed) body[k] = this.currentApp[k];
+      await fetch(`/api/apps/${this.currentApp.id}`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      await this.loadApps();
+      this.route = 'app-detail';
+    },
+
+    async setHmac() {
+      if (!this.newHmac.trim()) return;
+      await fetch(`/api/apps/${this.currentApp.id}/secrets/hmac`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({value: this.newHmac}),
+      });
+      this.newHmac = '';
+      await this.openApp(this.currentApp.id);  // refresh status
+      this.route = 'edit-app';
+    },
+
+    async clearHmac() {
+      await fetch(`/api/apps/${this.currentApp.id}/secrets/hmac`, {method: 'DELETE'});
+      await this.openApp(this.currentApp.id);
+      this.route = 'edit-app';
+    },
+
+    async setPersonaCreds(personaId) {
+      const c = this.personaCreds[personaId];
+      if (!c?.email || !c?.password) return;
+      await fetch(`/api/apps/${this.currentApp.id}/secrets/persona`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          persona_id: personaId, provider: this.currentApp.auth_provider,
+          email: c.email, password: c.password,
+        }),
+      });
+      c.email = ''; c.password = '';
+    },
   };
 }
