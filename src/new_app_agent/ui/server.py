@@ -26,8 +26,9 @@ def create_app(base_dir: Path | None = None) -> FastAPI:
     app.state.artifacts = RunArtifacts(base_dir=base)
     app.state.run_manager = RunManager(app.state.artifacts)
 
-    from .api import health, apps
+    from .api import health, apps, secrets as secrets_router
     app.include_router(health.router, prefix="/api")
     app.include_router(apps.router, prefix="/api")
+    app.include_router(secrets_router.router, prefix="/api")
 
     return app
