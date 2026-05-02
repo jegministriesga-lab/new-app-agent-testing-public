@@ -7,6 +7,8 @@ for full rationale.
 
 Estimated effort per app: **half a day to a day**.
 
+> **Tip:** After you finish the retrofit, register the app in the UI (`new-app-agent ui` → Add App). The UI handles secret storage, persona credential management, and per-app auth provider selection — no CLI flags or env vars needed.
+
 1. ☐ **Schema:** add `is_test BOOLEAN DEFAULT FALSE` and
    `test_run_id UUID NULL` to every table the app writes user data to.
 2. ☐ **Auth middleware:** verify the `X-Test-Mode-Signature` HMAC over

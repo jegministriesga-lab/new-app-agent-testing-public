@@ -67,6 +67,34 @@ A few flags worth knowing:
 Outputs are written to `./findings-<app>-<timestamp>.{html,md}` and a sibling
 `-screenshots/` folder.
 
+## Web UI (recommended)
+
+Instead of the CLI, you can use the local web UI:
+
+```bash
+uv run new-app-agent ui
+```
+
+This starts a localhost server (default port 8765) and opens your browser. From the UI:
+
+1. **Settings → Anthropic API key.** Set once. Stored in your OS keychain.
+2. **+ Add App.** Enter name, URL, brief path, auth provider (PCO / Supabase / None).
+3. **Set HMAC secret.** Paste the value from your app's Secret Manager.
+4. **For PCO/Supabase apps:** add personas, then save per-persona email/password.
+5. **Click "Plan a Test"** — review the generated YAML inline as a form.
+6. **"Save and Execute"** — watch the live timeline. View report when done.
+
+The UI persists app config in `~/.new-app-agent/apps.json` and run artifacts in `~/.new-app-agent/runs/<app>/<run_id>/`. Secrets live in the OS keychain, never in plaintext on disk.
+
+### Migration from CLI workflow
+
+If you were using `new-app-agent execute --skip-auth-check`, the flag is gone. Set the app's auth provider to `none` instead:
+
+- Add the app via the UI with `Auth provider: None`, OR
+- Edit `~/.new-app-agent/apps.json` to set `"auth_provider": "none"`.
+
+The override-only execution path no longer requires a code patch.
+
 ## Failure modes
 
 | What you'll see | What it means |
