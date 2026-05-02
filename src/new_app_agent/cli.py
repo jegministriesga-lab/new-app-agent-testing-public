@@ -180,6 +180,11 @@ def execute_cmd(plan_path: Path, brief_path: Path, out_prefix: Optional[str], he
     click.echo(f"Wrote {html_path} and {md_path}.")
 
 
+from .ui.cli import ui_cmd
+
+main.add_command(ui_cmd)
+
+
 # -------- helpers --------
 
 def _config_or_die() -> Config:
