@@ -199,7 +199,30 @@
         </div>
       </template>
     </section>
-    <section x-show="route==='live-run'"><div id="live-mount"></div></section>
+    <section x-show="route==='live-run'" x-transition>
+      <h2>Run <span x-text="activeRunId"></span></h2>
+      <button @click="cancelRun()" :disabled="runDone">Cancel run</button>
+
+      <div class="timeline">
+        <template x-for="entry in timeline" :key="entry.key">
+          <div class="timeline-entry" :class="entry.status">
+            <span x-text="entry.label"></span>
+            <span class="meta" x-text="entry.detail"></span>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="runDone" class="run-summary">
+        <h3>Done — <span x-text="finalStatus"></span></h3>
+        <p>Critical: <span x-text="finalCounts.critical"></span> ·
+           High: <span x-text="finalCounts.high"></span> ·
+           Medium: <span x-text="finalCounts.medium"></span> ·
+           Low: <span x-text="finalCounts.low"></span></p>
+        <a :href="`/api/runs/${activeRunId}/report.html`" target="_blank">
+          <button>View Report</button>
+        </a>
+      </div>
+    </section>
   </main>
 </body>
 </html>

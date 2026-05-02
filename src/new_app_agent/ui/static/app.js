@@ -15,14 +15,18 @@ function app() {
     personaCreds: {},
     diagnostics: null,
 
-    async init() {
-      await this.loadApps();
-      await this.loadSettings();
-      // Pre-load run history for severity badges on tiles.
-      for (const a of this.apps) {
-        const r = await fetch(`/api/runs?app_id=${encodeURIComponent(a.id)}`);
-        this.runHistoryByApp[a.id] = await r.json();
-      }
+    init() {
+      this.$watch('activeRunId', (id) => {
+        if (id) this.streamRun(id);
+      });
+      // Carry on with the original init.
+      this.loadApps().then(async () => {
+        await this.loadSettings();
+        for (const a of this.apps) {
+          const r = await fetch(`/api/runs?app_id=${encodeURIComponent(a.id)}`);
+          this.runHistoryByApp[a.id] = await r.json();
+        }
+      });
     },
 
     async loadApps() {
@@ -208,6 +212,62 @@ function app() {
         }),
       });
       c.email = ''; c.password = '';
+    },
+
+    timeline: [],
+    runDone: false,
+    finalStatus: '',
+    finalCounts: { critical: 0, high: 0, medium: 0, low: 0 },
+
+    streamRun(runId) {
+      this.timeline = [];
+      this.runDone = false;
+      this.finalStatus = '';
+      const es = new EventSource(`/api/runs/${runId}/stream`);
+      es.addEventListener('phase', (e) => {
+        const d = JSON.parse(e.data);
+        this.timeline.push({ key: `phase-${this.timeline.length}`,
+          label: d.phase, detail: d.message, status: 'running' });
+      });
+      es.addEventListener('scenario_start', (e) => {
+        const d = JSON.parse(e.data);
+        this.timeline.push({ key: d.scenario_id,
+          label: d.title, detail: 'running...', status: 'running' });
+      });
+      es.addEventListener('tool_call', (e) => {
+        const d = JSON.parse(e.data);
+        const entry = this.timeline.find((t) => t.key === d.scenario_id);
+        if (entry) entry.detail = `${d.tool}(${JSON.stringify(d.args).slice(0, 60)})`;
+      });
+      es.addEventListener('scenario_end', (e) => {
+        const d = JSON.parse(e.data);
+        const entry = this.timeline.find((t) => t.key === d.scenario_id);
+        if (entry) {
+          entry.status = d.status;
+          entry.detail = d.summary;
+        }
+      });
+      es.addEventListener('cleanup', (e) => {
+        const d = JSON.parse(e.data);
+        this.timeline.push({ key: 'cleanup',
+          label: 'Cleanup', detail: d.success ? 'OK' : `FAILED: ${d.error}`,
+          status: d.success ? 'pass' : 'fail' });
+      });
+      es.addEventListener('done', (e) => {
+        const d = JSON.parse(e.data);
+        this.runDone = true;
+        this.finalStatus = d.status;
+        this.finalCounts = d.severity_counts;
+        es.close();
+      });
+      es.addEventListener('error', (e) => {
+        // EventSource emits 'error' on stream end too; only act on payload errors.
+      });
+    },
+
+    async cancelRun() {
+      if (!this.activeRunId) return;
+      await fetch(`/api/runs/${this.activeRunId}/cancel`, {method: 'POST'});
     },
   };
 }

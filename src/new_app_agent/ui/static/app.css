@@ -18,3 +18,11 @@ form label { display: block; margin: 0.6rem 0; }
 form input, form select { display: block; margin-top: 0.2rem; padding: 0.4rem; min-width: 280px; }
 .runlist { list-style: none; padding: 0; }
 .runlist li { padding: 0.4rem; border-bottom: 1px solid #f3f3f3; }
+.timeline { margin: 1rem 0; }
+.timeline-entry { padding: 0.4rem 0.6rem; border-left: 4px solid #ccc; margin-bottom: 0.3rem; }
+.timeline-entry.pass { border-color: #2980b9; }
+.timeline-entry.fail { border-color: #c0392b; }
+.timeline-entry.inconclusive { border-color: #d4ac0d; }
+.timeline-entry.running { border-color: #555; font-style: italic; }
+.timeline-entry .meta { color: #555; font-size: 0.85rem; margin-left: 0.6rem; }
+.run-summary { margin-top: 2rem; padding: 1rem; background: #f9f9fb; border-radius: 6px; }
