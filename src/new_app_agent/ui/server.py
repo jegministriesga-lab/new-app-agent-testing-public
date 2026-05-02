@@ -1,0 +1,33 @@
+"""FastAPI app factory."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from .registry import AppRegistry
+from .run_artifacts import RunArtifacts
+from .run_manager import RunManager
+from .secrets import SecretsStore
+
+
+def default_base_dir() -> Path:
+    return Path.home() / ".new-app-agent"
+
+
+def create_app(base_dir: Path | None = None) -> FastAPI:
+    base = base_dir or default_base_dir()
+    app = FastAPI(title="new-app-agent UI")
+
+    app.state.base_dir = base
+    app.state.registry = AppRegistry(base_dir=base)
+    app.state.secrets = SecretsStore()
+    app.state.artifacts = RunArtifacts(base_dir=base)
+    app.state.run_manager = RunManager(app.state.artifacts)
+
+    from .api import health, apps
+    app.include_router(health.router, prefix="/api")
+    app.include_router(apps.router, prefix="/api")
+
+    return app
