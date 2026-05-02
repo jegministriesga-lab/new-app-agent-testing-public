@@ -1,0 +1,167 @@
+"""Coroutine factories that drive plan/execute against the agent."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+from uuid import UUID
+
+import anthropic
+
+from ..auth_providers import AUTH_PROVIDERS, PersonaSession
+from ..browser_tools import BrowserSession
+from ..executor import auth_health_check, cleanup_run, run_scenario
+from ..hmac_signing import build_test_mode_headers
+from ..models import (
+    AuthHealthResult, CleanupResult, Persona, RunMetadata, RunResult,
+    Scenario, ScenarioResult, ScenarioStatus, TestPlan,
+)
+from ..planner import PlannerError, plan_from_brief
+from ..report_render import ReportData, render_html, render_markdown
+from ..reporter import generate_executive_summary
+from ..yaml_io import dump_plan, load_plan
+from .events import DoneEvent, ErrorEvent, EventEmitter, PhaseEvent
+from .models import AppConfig
+from .run_artifacts import RunArtifacts
+from .secrets import SecretsStore
+
+
+def make_plan_runner(
+    *, app: AppConfig, anthropic_key: str, model: str, focus: Optional[str],
+    artifacts: RunArtifacts,
+):
+    async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
+        client = anthropic.Anthropic(api_key=anthropic_key)
+        await emitter.emit(PhaseEvent(phase="planning", message=f"reading {Path(app.brief_path).name}"))
+        plan = await asyncio.to_thread(
+            plan_from_brief,
+            client=client,
+            brief_path=Path(app.brief_path),
+            target_url=app.url,
+            app_name_hint=app.name,
+            focus=focus,
+            model=model,
+        )
+        # Pre-fill personas_seed user IDs into pco_id field.
+        if app.personas_seed:
+            seed_map = {ps.id: ps.user_id for ps in app.personas_seed}
+            for p in plan.personas:
+                if p.id in seed_map:
+                    p.pco_id = seed_map[p.id]
+        plan_path = artifacts.run_dir(app_id=app.id, run_id=run_id) / "plan.yaml"
+        artifacts.ensure_run_dir(app_id=app.id, run_id=run_id)
+        await asyncio.to_thread(dump_plan, plan, plan_path)
+        await emitter.emit(DoneEvent(
+            status="completed",
+            severity_counts={"critical": 0, "high": 0, "medium": 0, "low": 0},
+        ))
+    return runner
+
+
+def make_execute_runner(
+    *, app: AppConfig, plan_path: Path, anthropic_key: str, hmac_secret: str,
+    secrets_for_personas: dict[str, dict[str, str]], executor_model: str,
+    reporter_model: str, artifacts: RunArtifacts,
+):
+    async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
+        client = anthropic.Anthropic(api_key=anthropic_key)
+        plan = load_plan(plan_path)
+        brief_text = Path(app.brief_path).read_text(encoding="utf-8")
+
+        started = datetime.now(timezone.utc)
+        started_perf = time.perf_counter()
+
+        # Auth health check via the AUTH_PROVIDERS registry (the new way).
+        provider = AUTH_PROVIDERS[app.auth_provider.value]
+        auth_results: list[AuthHealthResult] = []
+        sessions: dict[str, PersonaSession] = {}
+        for p in plan.personas:
+            await emitter.emit(PhaseEvent(phase="auth_health_check", message=f"checking {p.id}"))
+            try:
+                sess = await asyncio.to_thread(
+                    provider.health_check,
+                    app_url=app.url,
+                    app_config=app.auth_config,
+                    secrets=secrets_for_personas.get(p.id, {}),
+                    persona_id=p.id,
+                )
+                sessions[p.id] = sess
+                auth_results.append(AuthHealthResult(persona_id=p.id, success=True))
+            except Exception as e:  # noqa: BLE001
+                auth_results.append(AuthHealthResult(persona_id=p.id, success=False, error=str(e)))
+
+        scenario_results: list[ScenarioResult] = []
+        for scenario in plan.scenarios:
+            if cancel_flag.is_set():
+                break
+            persona = next((p for p in plan.personas if p.id == scenario.persona), None)
+            if persona is None or persona.id not in sessions:
+                scenario_results.append(ScenarioResult(
+                    scenario_id=scenario.id,
+                    status=ScenarioStatus.INCONCLUSIVE,
+                    summary=f"persona {scenario.persona} unavailable",
+                ))
+                continue
+            with BrowserSession(
+                headless=True,
+                secret=hmac_secret,
+                user_id=persona.pco_id,
+                run_id=str(run_id),
+                storage_state=_storage_state_to_path(sessions[persona.id].storage_state_json, run_id),
+            ) as sess:
+                result = await asyncio.to_thread(
+                    run_scenario,
+                    client=client,
+                    scenario=scenario,
+                    persona=persona,
+                    target_url=app.url,
+                    brief_text=brief_text,
+                    session=sess,
+                    model=executor_model,
+                    event_emitter=emitter,
+                )
+            scenario_results.append(result)
+
+        cleanup = await asyncio.to_thread(
+            cleanup_run, base_url=app.url, secret=hmac_secret, run_id=run_id
+        )
+        finished = datetime.now(timezone.utc)
+        duration = time.perf_counter() - started_perf
+        run = RunResult(
+            metadata=RunMetadata(
+                run_id=run_id, app=app.name, brief_path=app.brief_path,
+                target_url=app.url, started_at=started, finished_at=finished,
+                duration_seconds=duration,
+            ),
+            auth_health=auth_results,
+            scenario_results=scenario_results,
+            cleanup=cleanup, plan=plan,
+        )
+        summary = await asyncio.to_thread(
+            generate_executive_summary, client=client, run=run, model=reporter_model
+        )
+        data = ReportData.from_run(run=run, executive_summary=summary)
+        html = render_html(data)
+        md = render_markdown(data)
+        artifacts.save_run(app.id, run, html=html, md=md)
+        from collections import Counter
+        c: Counter[str] = Counter()
+        for sr in scenario_results:
+            for f in sr.findings:
+                c[f.severity.value] += 1
+        await emitter.emit(DoneEvent(
+            status="cancelled" if cancel_flag.is_set() else "completed",
+            severity_counts={k: c.get(k, 0) for k in ("critical", "high", "medium", "low")},
+        ))
+    return runner
+
+
+def _storage_state_to_path(state_json: str, run_id: UUID) -> str:
+    import os, tempfile
+    fd, p = tempfile.mkstemp(suffix=".json", prefix=f"storage_state_{run_id}_")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(state_json)
+    return p
