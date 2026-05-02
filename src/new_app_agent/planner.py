@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 
 import anthropic
 
@@ -16,6 +16,10 @@ from .models import (
     Scenario,
     TestPlan,
 )
+from .ui.events import _emit_sync, _phase_event
+
+if TYPE_CHECKING:
+    from .ui.events import EventEmitter
 
 
 class PlannerError(RuntimeError):
@@ -60,7 +64,9 @@ def plan_from_brief(
     app_name_hint: str,
     focus: Optional[str],
     model: str,
+    event_emitter: "Optional[EventEmitter]" = None,
 ) -> TestPlan:
+    _emit_sync(event_emitter, _phase_event("planning", f"reading brief {brief_path.name}"))
     brief_text = brief_path.read_text(encoding="utf-8")
     response = client.messages.create(
         model=model,

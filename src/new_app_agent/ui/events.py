@@ -74,6 +74,12 @@ class EventEmitter:
     def __init__(self) -> None:
         self._subscribers: list[asyncio.Queue] = []
         self._closed = False
+        # Capture the running loop at construction time so _emit_sync can
+        # schedule coroutines onto it from worker threads.
+        try:
+            self._loop: Optional[asyncio.AbstractEventLoop] = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue()
@@ -92,3 +98,23 @@ class EventEmitter:
         self._closed = True
         for q in self._subscribers:
             await q.put(None)
+
+
+def _phase_event(phase: str, message: str) -> PhaseEvent:
+    """Convenience constructor for PhaseEvent."""
+    return PhaseEvent(phase=phase, message=message)
+
+
+def _emit_sync(emitter: "Optional[EventEmitter]", event: ProgressEvent) -> None:
+    """Schedule emission from sync code that runs inside an asyncio.to_thread.
+
+    The emitter captures its event loop at construction time; we post the
+    coroutine onto that loop via run_coroutine_threadsafe so the event lands
+    in the event loop that owns the subscribers' asyncio.Queue objects.
+    """
+    if emitter is None:
+        return
+    loop = emitter._loop
+    if loop is None or not loop.is_running():
+        return
+    asyncio.run_coroutine_threadsafe(emitter.emit(event), loop)

@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import logging
 from importlib.resources import files
+from typing import Optional, TYPE_CHECKING
 
 import anthropic
 from pydantic import BaseModel, ConfigDict
 
 from .models import RunResult
+from .ui.events import _emit_sync, PhaseEvent
+
+if TYPE_CHECKING:
+    from .ui.events import EventEmitter
 
 log = logging.getLogger(__name__)
 
@@ -32,8 +37,13 @@ def _system() -> str:
 
 
 def generate_executive_summary(
-    *, client: anthropic.Anthropic, run: RunResult, model: str
+    *,
+    client: anthropic.Anthropic,
+    run: RunResult,
+    model: str,
+    event_emitter: "Optional[EventEmitter]" = None,
 ) -> str:
+    _emit_sync(event_emitter, PhaseEvent(phase="reporting", message="generating summary"))
     payload = run.model_dump_json()
     try:
         resp = client.messages.create(

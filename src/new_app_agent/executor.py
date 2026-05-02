@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from importlib.resources import files
-from typing import Any
+from typing import Any, Optional, TYPE_CHECKING
 from uuid import UUID
 
 import anthropic
@@ -24,6 +24,17 @@ from .models import (
 from .auth_providers import AUTH_PROVIDERS, AuthError, PersonaSession
 from .pco_auth import PersonaCredential  # legacy shape, still used here
 from .test_mode_client import TestModeClient
+from .ui.events import (
+    _emit_sync,
+    CleanupEvent,
+    PhaseEvent,
+    ScenarioEndEvent,
+    ScenarioStartEvent,
+    ToolCallEvent,
+)
+
+if TYPE_CHECKING:
+    from .ui.events import EventEmitter
 
 log = logging.getLogger(__name__)
 DEFAULT_MAX_ITERATIONS = 50
@@ -62,10 +73,12 @@ def run_scenario(
     model: str,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
     timeout_seconds: int = DEFAULT_SCENARIO_TIMEOUT_S,
+    event_emitter: "Optional[EventEmitter]" = None,
 ) -> ScenarioResult:
     dispatcher = ToolDispatcher(
         session=session, persona_id=persona.id, scenario_id=scenario.id
     )
+    _emit_sync(event_emitter, ScenarioStartEvent(scenario_id=scenario.id, title=scenario.title))
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": _user_prompt(scenario, persona, target_url, brief_text)}
     ]
@@ -99,6 +112,7 @@ def run_scenario(
         for b in tool_uses:
             try:
                 out = dispatcher.dispatch(b.name, b.input)
+                _emit_sync(event_emitter, ToolCallEvent(scenario_id=scenario.id, tool=b.name, args=dict(b.input)))
                 tool_results.append({
                     "type": "tool_result", "tool_use_id": b.id,
                     "content": _safe_json(out),
@@ -110,6 +124,9 @@ def run_scenario(
             except _Done as done:
                 final_status = ScenarioStatus(done.status)
                 final_summary = done.summary
+                _emit_sync(event_emitter, ScenarioEndEvent(
+                    scenario_id=scenario.id, status=final_status.value, summary=final_summary
+                ))
                 return ScenarioResult(
                     scenario_id=scenario.id,
                     status=final_status,
@@ -122,6 +139,9 @@ def run_scenario(
             final_summary = "aborted after 3 consecutive tool errors"
             break
 
+    _emit_sync(event_emitter, ScenarioEndEvent(
+        scenario_id=scenario.id, status=final_status.value, summary=final_summary
+    ))
     return ScenarioResult(
         scenario_id=scenario.id,
         status=final_status,
@@ -142,11 +162,15 @@ def _safe_json(value: Any) -> str:
 # -------- Auth + cleanup orchestration --------
 
 def auth_health_check(
-    *, plan: TestPlan, credentials: dict[str, PersonaCredential]
+    *,
+    plan: TestPlan,
+    credentials: dict[str, PersonaCredential],
+    event_emitter: "Optional[EventEmitter]" = None,
 ) -> tuple[list[AuthHealthResult], dict[str, PersonaSession]]:
     results: list[AuthHealthResult] = []
     sessions: dict[str, PersonaSession] = {}
     for p in plan.personas:
+        _emit_sync(event_emitter, PhaseEvent(phase="auth_health_check", message=f"checking {p.id}"))
         cred = credentials.get(p.id)
         if cred is None:
             results.append(AuthHealthResult(persona_id=p.id, success=False, error="no credential"))
@@ -175,16 +199,26 @@ def auth_health_check(
     return results, sessions
 
 
-def cleanup_run(*, base_url: str, secret: str, run_id: UUID) -> CleanupResult:
+def cleanup_run(
+    *,
+    base_url: str,
+    secret: str,
+    run_id: UUID,
+    event_emitter: "Optional[EventEmitter]" = None,
+) -> CleanupResult:
     try:
         with TestModeClient(base_url=base_url, secret=secret, run_id=run_id) as c:
             deleted = c.cleanup()
             remaining = c.status_live_test_records()
         if remaining != 0:
-            return CleanupResult(
+            cleanup = CleanupResult(
                 success=False, deleted_counts=deleted,
                 error=f"{remaining} test records remain after cleanup",
             )
-        return CleanupResult(success=True, deleted_counts=deleted)
+            _emit_sync(event_emitter, CleanupEvent(success=cleanup.success, deleted=cleanup.deleted_counts, error=cleanup.error))
+            return cleanup
+        cleanup = CleanupResult(success=True, deleted_counts=deleted)
+        _emit_sync(event_emitter, CleanupEvent(success=cleanup.success, deleted=cleanup.deleted_counts, error=cleanup.error))
+        return cleanup
     except Exception as e:  # noqa: BLE001
         return CleanupResult(success=False, error=f"cleanup failed: {e}")

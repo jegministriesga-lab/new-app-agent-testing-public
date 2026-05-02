@@ -125,3 +125,58 @@ def test_run_scenario_inconclusive_after_max_tool_errors(monkeypatch):
         model="claude-sonnet-4-6", max_iterations=5,
     )
     assert result.status == ScenarioStatus.INCONCLUSIVE
+
+
+import pytest
+from unittest.mock import MagicMock
+from new_app_agent.ui.events import EventEmitter, ScenarioStartEvent, ScenarioEndEvent
+
+
+@pytest.mark.asyncio
+async def test_run_scenario_emits_start_and_end_events(monkeypatch):
+    """When an event_emitter is passed, run_scenario emits start + end."""
+    import asyncio
+
+    fake_client = MagicMock()
+    end_resp = _make_anthropic_response([
+        _tool_use_block("end_scenario", {"status": "pass", "summary": "ok"}, "t1")
+    ])
+    fake_client.messages.create.return_value = end_resp
+
+    fake_session = MagicMock()
+    fake_session.observe.return_value = {
+        "url": "https://x.local/", "title": "x", "page_text": "",
+        "interactive_elements": [], "console_errors": [], "network_errors": [],
+    }
+
+    emitter = EventEmitter()
+    queue = emitter.subscribe()
+
+    # Run on a worker thread so the loop is the current loop.
+    result = await asyncio.to_thread(
+        run_scenario,
+        client=fake_client,
+        scenario=_scenario(),
+        persona=_persona(),
+        target_url="https://x.local",
+        brief_text="b",
+        session=fake_session,
+        model="claude-sonnet-4-6",
+        event_emitter=emitter,
+    )
+    assert result.status.value == "pass"
+
+    # Drain the queue with a short timeout.
+    received: list = []
+    while True:
+        try:
+            ev = await asyncio.wait_for(queue.get(), timeout=0.5)
+        except asyncio.TimeoutError:
+            break
+        if ev is None:
+            break
+        received.append(ev)
+
+    types = {type(e).__name__ for e in received}
+    assert "ScenarioStartEvent" in types
+    assert "ScenarioEndEvent" in types
