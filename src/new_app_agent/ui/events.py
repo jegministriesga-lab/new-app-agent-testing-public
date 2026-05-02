@@ -84,6 +84,8 @@ class EventEmitter:
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue()
         self._subscribers.append(q)
+        if self._closed:
+            q.put_nowait(None)
         return q
 
     async def emit(self, event: ProgressEvent) -> None:

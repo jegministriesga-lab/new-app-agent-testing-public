@@ -221,4 +221,6 @@ def cleanup_run(
         _emit_sync(event_emitter, CleanupEvent(success=cleanup.success, deleted=cleanup.deleted_counts, error=cleanup.error))
         return cleanup
     except Exception as e:  # noqa: BLE001
-        return CleanupResult(success=False, error=f"cleanup failed: {e}")
+        cleanup = CleanupResult(success=False, error=f"cleanup failed: {e}")
+        _emit_sync(event_emitter, CleanupEvent(success=False, deleted={}, error=cleanup.error))
+        return cleanup

@@ -44,6 +44,7 @@ def make_plan_runner(
             app_name_hint=app.name,
             focus=focus,
             model=model,
+            event_emitter=emitter,
         )
         # Pre-fill personas_seed user IDs into pco_id field.
         if app.personas_seed:
@@ -126,7 +127,8 @@ def make_execute_runner(
             scenario_results.append(result)
 
         cleanup = await asyncio.to_thread(
-            cleanup_run, base_url=app.url, secret=hmac_secret, run_id=run_id
+            cleanup_run, base_url=app.url, secret=hmac_secret, run_id=run_id,
+            event_emitter=emitter,
         )
         finished = datetime.now(timezone.utc)
         duration = time.perf_counter() - started_perf
@@ -141,7 +143,8 @@ def make_execute_runner(
             cleanup=cleanup, plan=plan,
         )
         summary = await asyncio.to_thread(
-            generate_executive_summary, client=client, run=run, model=reporter_model
+            generate_executive_summary, client=client, run=run, model=reporter_model,
+            event_emitter=emitter,
         )
         data = ReportData.from_run(run=run, executive_summary=summary)
         html = render_html(data)

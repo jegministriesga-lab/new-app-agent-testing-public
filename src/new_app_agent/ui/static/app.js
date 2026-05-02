@@ -267,7 +267,20 @@ function app() {
         es.close();
       });
       es.addEventListener('error', (e) => {
-        // EventSource emits 'error' on stream end too; only act on payload errors.
+        // Two cases land here: a server-sent 'error' event with an ErrorEvent
+        // payload, and the browser's EventSource transport-level error (no
+        // .data) which fires on connection drop or stream end.
+        if (e.data) {
+          let msg = '';
+          try { msg = JSON.parse(e.data).message || ''; } catch (_) { msg = e.data; }
+          this.timeline.push({
+            key: `error-${this.timeline.length}`,
+            label: 'Error', detail: msg, status: 'fail',
+          });
+          this.runDone = true;
+          this.finalStatus = 'failed';
+          es.close();
+        }
       });
     },
 
