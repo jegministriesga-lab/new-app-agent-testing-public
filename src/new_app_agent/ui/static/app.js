@@ -3,6 +3,7 @@ function app() {
     route: 'dashboard',
     apps: [],
     runs: [],
+    allRuns: [],
     currentApp: null,
     hmacSetForCurrent: false,
     newApp: { id: '', name: '', url: '', brief_path: '', auth_provider: 'pco', auth_config: {} },
@@ -37,6 +38,11 @@ function app() {
     async loadSettings() {
       const r = await fetch('/api/settings');
       this.settings = await r.json();
+    },
+
+    async loadAllRuns() {
+      const r = await fetch('/api/runs');
+      this.allRuns = await r.json();
     },
 
     lastRunSummary(appId) {

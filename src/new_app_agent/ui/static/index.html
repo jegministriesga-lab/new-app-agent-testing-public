@@ -12,7 +12,7 @@
     <h1>new-app-agent</h1>
     <nav>
       <a href="#" @click.prevent="route='dashboard'">Apps</a>
-      <a href="#" @click.prevent="route='runs'">Run History</a>
+      <a href="#" @click.prevent="route='runs'; loadAllRuns()">Run History</a>
       <a href="#" @click.prevent="route='settings'">Settings</a>
     </nav>
   </header>
@@ -87,6 +87,23 @@
         <button type="submit">Create</button>
         <button type="button" @click="route='dashboard'">Cancel</button>
       </form>
+    </section>
+
+    <!-- Run History (all apps) -->
+    <section x-show="route==='runs'" x-transition>
+      <h2>Run History (all apps)</h2>
+      <ul class="runlist">
+        <template x-for="run in allRuns" :key="run.run_id">
+          <li>
+            <strong x-text="run.app_id"></strong> ·
+            <span x-text="run.started_at"></span>
+            — <span x-text="run.status"></span>
+            — Crit: <span x-text="run.severity_counts?.critical || 0"></span>
+            <a :href="`/api/runs/${run.run_id}/report.html`" target="_blank">view</a>
+          </li>
+        </template>
+      </ul>
+      <p x-show="allRuns.length === 0" class="empty">No runs yet.</p>
     </section>
 
     <!-- Edit app form -->
