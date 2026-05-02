@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>new-app-agent</title>
+<link rel="stylesheet" href="/static/app.css">
+<script defer src="/static/vendor/alpine.min.js"></script>
+<script defer src="/static/app.js"></script>
+</head>
+<body x-data="app()" x-cloak>
+  <header>
+    <h1>new-app-agent</h1>
+    <nav>
+      <a href="#" @click.prevent="route='dashboard'">Apps</a>
+      <a href="#" @click.prevent="route='runs'">Run History</a>
+      <a href="#" @click.prevent="route='settings'">Settings</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Dashboard -->
+    <section x-show="route==='dashboard'" x-transition>
+      <div class="grid">
+        <template x-for="app in apps" :key="app.id">
+          <div class="card" @click="openApp(app.id)">
+            <h2 x-text="app.name"></h2>
+            <p class="meta" x-text="app.url"></p>
+            <p class="meta" x-text="lastRunSummary(app.id)"></p>
+          </div>
+        </template>
+        <div class="card add" @click="route='new-app'">+ Add App</div>
+      </div>
+      <p x-show="apps.length===0" class="empty">
+        No apps yet. <a @click="route='settings'">Set your Anthropic API key</a>,
+        then <a @click="route='new-app'">add your first app</a>.
+      </p>
+    </section>
+
+    <!-- App detail -->
+    <section x-show="route==='app-detail'" x-transition>
+      <button @click="route='dashboard'">← back</button>
+      <template x-if="currentApp">
+        <div>
+          <h2 x-text="currentApp.name"></h2>
+          <p x-text="currentApp.url"></p>
+          <p>Auth: <span x-text="currentApp.auth_provider"></span></p>
+          <p>Brief: <span x-text="currentApp.brief_path"></span></p>
+          <p>HMAC secret: <span x-text="hmacSetForCurrent ? '✓ set' : '⚠ not set'"></span></p>
+          <div class="actions">
+            <button @click="startPlan(currentApp.id)" :disabled="!canPlan">Plan a Test</button>
+            <button @click="route='edit-app'">Edit</button>
+            <button class="danger" @click="deleteApp(currentApp.id)">Delete</button>
+          </div>
+          <h3>Run history (last 20)</h3>
+          <ul class="runlist">
+            <template x-for="run in runs" :key="run.run_id">
+              <li>
+                <span x-text="run.started_at"></span>
+                — <span x-text="run.status"></span>
+                — Crit: <span x-text="run.severity_counts.critical"></span>
+                <a :href="`/api/runs/${run.run_id}/report.html`" target="_blank">view</a>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </template>
+    </section>
+
+    <!-- New app form -->
+    <section x-show="route==='new-app'" x-transition>
+      <h2>Add App</h2>
+      <form @submit.prevent="createApp()">
+        <label>ID (slug) <input x-model="newApp.id" required pattern="[a-z][a-z0-9_-]*"></label>
+        <label>Name <input x-model="newApp.name" required></label>
+        <label>URL <input x-model="newApp.url" required></label>
+        <label>Brief path <input x-model="newApp.brief_path" required></label>
+        <label>Auth provider
+          <select x-model="newApp.auth_provider">
+            <option value="pco">PCO OAuth</option>
+            <option value="supabase">Supabase Auth</option>
+            <option value="none">None (test-mode override only)</option>
+          </select>
+        </label>
+        <label x-show="newApp.auth_provider==='supabase'">
+          Supabase URL <input x-model="newApp.auth_config.supabase_url">
+        </label>
+        <button type="submit">Create</button>
+        <button type="button" @click="route='dashboard'">Cancel</button>
+      </form>
+    </section>
+
+    <!-- Settings, plan editor, live execution: filled in later tasks -->
+    <section x-show="route==='settings'"><div id="settings-mount"></div></section>
+    <section x-show="route==='plan-editor'"><div id="plan-mount"></div></section>
+    <section x-show="route==='live-run'"><div id="live-mount"></div></section>
+  </main>
+</body>
+</html>
