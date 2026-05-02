@@ -96,3 +96,29 @@ async def cancel_run(request: Request, run_id: UUID) -> None:
     ok = await request.app.state.run_manager.cancel(run_id)
     if not ok:
         raise HTTPException(status_code=404, detail="run not found")
+
+
+import yaml as _yaml
+from ...yaml_io import load_plan
+from ...models import TestPlan
+
+
+@router.get("/runs/{run_id}/plan.json")
+def get_plan_json(request: Request, run_id: UUID):
+    state = request.app.state
+    for app in state.registry.list():
+        path = state.artifacts.run_dir(app_id=app.id, run_id=run_id) / "plan.yaml"
+        if path.exists():
+            return load_plan(path).model_dump(mode="json")
+    raise HTTPException(status_code=404, detail="plan not found")
+
+
+@router.put("/apps/{app_id}/plan/{run_id}/structured", status_code=204)
+def save_plan_structured(request: Request, app_id: str, run_id: UUID, payload: dict):
+    state = request.app.state
+    if state.registry.get(app_id) is None:
+        raise HTTPException(status_code=404, detail=f"app {app_id} not found")
+    plan = TestPlan.model_validate(payload)
+    from ...yaml_io import dump_plan
+    path = state.artifacts.run_dir(app_id=app_id, run_id=run_id) / "plan.yaml"
+    dump_plan(plan, path)

@@ -156,7 +156,49 @@
       <button @click="runDiagnostics()">Run health check</button>
       <pre x-text="diagnostics ? JSON.stringify(diagnostics, null, 2) : ''"></pre>
     </section>
-    <section x-show="route==='plan-editor'"><div id="plan-mount"></div></section>
+    <section x-show="route==='plan-editor'" x-transition>
+      <button @click="route='app-detail'">← back</button>
+      <h2>Plan for <span x-text="currentApp?.name"></span></h2>
+      <p x-show="planLoading">Generating plan…</p>
+      <template x-if="!planLoading && currentPlan">
+        <div>
+          <h3>Personas</h3>
+          <template x-for="(p, i) in currentPlan.personas" :key="p.id">
+            <div class="persona-row">
+              <span x-text="p.id"></span>
+              <span class="meta" x-text="p.description"></span>
+              <input x-model="p.pco_id" placeholder="user UUID">
+            </div>
+          </template>
+
+          <h3>Scenarios</h3>
+          <template x-for="(s, i) in currentPlan.scenarios" :key="s.id">
+            <div class="scenario-card">
+              <strong x-text="s.id"></strong>
+              <input x-model="s.title" style="width: 100%">
+              <textarea x-model="s.expected_outcome" rows="2"></textarea>
+              <button type="button" @click="currentPlan.scenarios.splice(i, 1)">✕</button>
+            </div>
+          </template>
+
+          <template x-if="currentPlan.concerns && currentPlan.concerns.length">
+            <div class="concerns">
+              <h4>Concerns from planner</h4>
+              <ul>
+                <template x-for="c in currentPlan.concerns">
+                  <li x-text="c.text"></li>
+                </template>
+              </ul>
+            </div>
+          </template>
+
+          <div class="actions">
+            <button @click="savePlan(false)">Save plan only</button>
+            <button @click="savePlan(true)">Save and Execute</button>
+          </div>
+        </div>
+      </template>
+    </section>
     <section x-show="route==='live-run'"><div id="live-mount"></div></section>
   </main>
 </body>

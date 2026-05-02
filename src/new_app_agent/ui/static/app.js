@@ -86,7 +86,67 @@ function app() {
       this.route = 'dashboard';
     },
 
-    async startPlan(appId) { /* implemented in Task 14 */ },
+    planRunId: null,
+    planLoading: false,
+    currentPlan: null,
+
+    async startPlan(appId) {
+      this.route = 'plan-editor';
+      this.planLoading = true;
+      this.currentPlan = null;
+      const r = await fetch(`/api/apps/${appId}/plan`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({}),
+      });
+      if (!r.ok) {
+        alert(`Plan failed to start: ${await r.text()}`);
+        this.planLoading = false; this.route = 'app-detail';
+        return;
+      }
+      const { run_id } = await r.json();
+      this.planRunId = run_id;
+      // Wait via SSE for the DoneEvent, then GET the plan YAML.
+      await this.waitForPlanComplete(run_id);
+      await this.loadPlanYaml(run_id);
+      this.planLoading = false;
+    },
+
+    waitForPlanComplete(runId) {
+      return new Promise((resolve, reject) => {
+        const es = new EventSource(`/api/runs/${runId}/stream`);
+        es.addEventListener('done', () => { es.close(); resolve(); });
+        es.addEventListener('error', () => { es.close(); reject(new Error('plan stream errored')); });
+      });
+    },
+
+    async loadPlanYaml(runId) {
+      // The runner saves plan.yaml in the run dir. We expose a separate
+      // endpoint for the structured plan in Task 15; for now fetch and
+      // YAML-parse on the client via a shim. Simplest: call a helper
+      // endpoint we add.
+      const r = await fetch(`/api/runs/${runId}/plan.json`);
+      this.currentPlan = await r.json();
+    },
+
+    async savePlan(execute) {
+      // Convert client-edited plan back to YAML on the server.
+      await fetch(`/api/apps/${this.currentApp.id}/plan/${this.planRunId}/structured`, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(this.currentPlan),
+      });
+      if (execute) {
+        const r = await fetch(`/api/apps/${this.currentApp.id}/execute`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({plan_run_id: this.planRunId}),
+        });
+        if (!r.ok) { alert(await r.text()); return; }
+        const { run_id } = await r.json();
+        this.activeRunId = run_id;
+        this.route = 'live-run';
+      } else {
+        this.route = 'app-detail';
+      }
+    },
 
     async runDiagnostics() {
       const r = await fetch('/api/health');
