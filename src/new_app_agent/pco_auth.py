@@ -1,86 +1,59 @@
-"""Persona auth: real PCO OAuth + fixture-app shortcut."""
+"""Back-compat shim. New code should import from `auth_providers` instead.
+
+Kept so existing tests that import fixture_login / real_pco_oauth_login
+keep working until they're updated.
+"""
 
 from __future__ import annotations
 
-import json
-import logging
-from dataclasses import dataclass
-from typing import Optional
-
-from playwright.sync_api import sync_playwright
-
-log = logging.getLogger(__name__)
+from .auth_providers import (
+    AUTH_PROVIDERS,
+    AuthError,
+    PersonaSession,
+)
 
 
-@dataclass(frozen=True, slots=True)
+# Legacy classes / functions retained for the old executor signature and
+# existing integration tests. These will be removed once the codebase is
+# fully migrated to the AUTH_PROVIDERS registry.
 class PersonaCredential:
-    """How to log into the app for a given persona."""
-    persona_id: str
-    # Fixture-only: drive `/login?as=<login_as>`. None for real OAuth path.
-    login_as: Optional[str] = None
-    # Real-OAuth fields filled in by operator (env vars).
-    pco_email: Optional[str] = None
-    pco_password: Optional[str] = None
-
-
-@dataclass(slots=True)
-class PersonaSession:
-    """Stored browser state for a persona."""
-    persona_id: str
-    storage_state_json: str  # JSON serialization of cookies + localStorage
-
-
-class AuthError(RuntimeError):
-    pass
+    """Legacy shape used by the old auth_health_check signature."""
+    def __init__(
+        self,
+        *,
+        persona_id: str,
+        login_as: str | None = None,
+        pco_email: str | None = None,
+        pco_password: str | None = None,
+    ) -> None:
+        self.persona_id = persona_id
+        self.login_as = login_as
+        self.pco_email = pco_email
+        self.pco_password = pco_password
 
 
 def fixture_login(*, base_url: str, credential: PersonaCredential) -> PersonaSession:
-    """Drive the fixture app's `/login?as=` endpoint."""
-    if not credential.login_as:
-        raise AuthError("fixture_login requires credential.login_as")
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context()
-        page = ctx.new_page()
-        page.goto(f"{base_url}/login?as_={credential.login_as}")
-        # Verify the cookie landed.
-        cookies = ctx.cookies()
-        if not any(c["name"] == "fixture_session" for c in cookies):
-            raise AuthError("login did not set fixture_session cookie")
-        state = ctx.storage_state()
-        ctx.close()
-        return PersonaSession(
-            persona_id=credential.persona_id,
-            storage_state_json=json.dumps(state),
-        )
+    secrets = {"login_as": credential.login_as} if credential.login_as else {}
+    return AUTH_PROVIDERS["fixture"].health_check(
+        app_url=base_url, app_config={}, secrets=secrets, persona_id=credential.persona_id
+    )
 
 
 def real_pco_oauth_login(*, app_login_url: str, credential: PersonaCredential) -> PersonaSession:
-    """Real PCO OAuth path. Requires PCO email/password.
+    secrets = {
+        f"pco_email:{credential.persona_id}": credential.pco_email or "",
+        f"pco_password:{credential.persona_id}": credential.pco_password or "",
+    }
+    return AUTH_PROVIDERS["pco"].health_check(
+        app_url=app_login_url, app_config={}, secrets=secrets, persona_id=credential.persona_id
+    )
 
-    The exact steps depend on each app's OAuth integration. This implementation
-    drives the most common shape: navigate to the app's login URL, follow the
-    redirect to PCO, fill email + password, submit, follow redirect back to app,
-    verify post-login.
-    """
-    if not (credential.pco_email and credential.pco_password):
-        raise AuthError("real_pco_oauth_login requires pco_email + pco_password")
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context()
-        page = ctx.new_page()
-        page.goto(app_login_url)
-        page.wait_for_url("**/planningcenteronline.com/**", timeout=20000)
-        page.fill('input[name="email"]', credential.pco_email)
-        page.fill('input[name="password"]', credential.pco_password)
-        page.click('button[type="submit"]')
-        # Wait for redirect back to app domain.
-        from urllib.parse import urlparse
-        app_host = urlparse(app_login_url).netloc
-        page.wait_for_url(f"**{app_host}**", timeout=30000)
-        state = ctx.storage_state()
-        ctx.close()
-        return PersonaSession(
-            persona_id=credential.persona_id,
-            storage_state_json=json.dumps(state),
-        )
+
+__all__ = [
+    "AUTH_PROVIDERS",
+    "AuthError",
+    "PersonaCredential",
+    "PersonaSession",
+    "fixture_login",
+    "real_pco_oauth_login",
+]

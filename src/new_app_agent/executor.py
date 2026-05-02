@@ -21,13 +21,8 @@ from .models import (
     ScenarioStatus,
     TestPlan,
 )
-from .pco_auth import (
-    AuthError,
-    PersonaCredential,
-    PersonaSession,
-    fixture_login,
-    real_pco_oauth_login,
-)
+from .auth_providers import AUTH_PROVIDERS, AuthError, PersonaSession
+from .pco_auth import PersonaCredential  # legacy shape, still used here
 from .test_mode_client import TestModeClient
 
 log = logging.getLogger(__name__)
@@ -157,13 +152,25 @@ def auth_health_check(
             results.append(AuthHealthResult(persona_id=p.id, success=False, error="no credential"))
             continue
         try:
+            # Legacy adapter: pick provider based on credential shape.
             if cred.login_as is not None:
-                sess = fixture_login(base_url=plan.target_url, credential=cred)
+                provider = AUTH_PROVIDERS["fixture"]
+                secrets = {"login_as": cred.login_as}
+            elif cred.pco_email and cred.pco_password:
+                provider = AUTH_PROVIDERS["pco"]
+                secrets = {
+                    f"pco_email:{p.id}": cred.pco_email,
+                    f"pco_password:{p.id}": cred.pco_password,
+                }
             else:
-                sess = real_pco_oauth_login(app_login_url=plan.target_url, credential=cred)
+                provider = AUTH_PROVIDERS["none"]
+                secrets = {}
+            sess = provider.health_check(
+                app_url=plan.target_url, app_config={}, secrets=secrets, persona_id=p.id
+            )
             sessions[p.id] = sess
             results.append(AuthHealthResult(persona_id=p.id, success=True))
-        except (AuthError, Exception) as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             results.append(AuthHealthResult(persona_id=p.id, success=False, error=str(e)))
     return results, sessions
 
