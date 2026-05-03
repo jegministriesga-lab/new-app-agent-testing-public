@@ -17,7 +17,44 @@
 
 ## Executive summary
 
-{{ data.executive_summary }}
+**Decision: {{ data.executive_summary.launch_decision }}**
+
+{{ data.executive_summary.headline }}
+
+{{ data.executive_summary.decision_rationale }}
+
+### Run quality
+
+| Metric | Value |
+| --- | --- |
+| Scenarios | {{ data.quality.total_scenarios }} |
+| Passed | {{ data.quality.by_status.pass }} |
+| Failed | {{ data.quality.by_status.fail }} |
+| Inconclusive | {{ data.quality.by_status.inconclusive }} |
+| Coverage | {{ "%.0f"|format(data.quality.coverage_pct * 100) }}% |
+| Auth OK | {{ data.quality.auth_pass }}/{{ data.quality.auth_pass + data.quality.auth_fail }} |
+| Cleanup | {% if data.quality.cleanup_ok %}✓{% else %}✗{% endif %} |
+
+{% if data.executive_summary.blockers %}### 🚫 Blockers
+
+{% for b in data.executive_summary.blockers %}- {{ b }}
+{% endfor %}{% endif %}
+{% if data.executive_summary.what_worked %}### ✓ What worked
+
+{% for w in data.executive_summary.what_worked %}- {{ w }}
+{% endfor %}{% endif %}
+{% if data.executive_summary.not_tested %}### ⊘ Not tested
+
+{% for n in data.executive_summary.not_tested %}- {{ n }}
+{% endfor %}{% endif %}
+{% if data.executive_summary.notable %}### 💡 Notable
+
+{% for n in data.executive_summary.notable %}- {{ n }}
+{% endfor %}{% endif %}
+{% if data.executive_summary.next_steps %}### → Next steps
+
+{% for s in data.executive_summary.next_steps %}- {{ s }}
+{% endfor %}{% endif %}
 
 ## Findings
 

@@ -41,23 +41,34 @@ def _run() -> RunResult:
     )
 
 
-def _stub_response(text: str):
+def _stub_response(payload: dict):
     block = MagicMock()
     block.type = "tool_use"
     block.name = "emit_summary"
-    block.input = {"executive_summary": text}
+    block.input = payload
     resp = MagicMock()
     resp.content = [block]
     return resp
 
 
-def test_generate_executive_summary_calls_claude_and_returns_text():
+def test_generate_executive_summary_returns_structured_decision():
     client = MagicMock()
-    client.messages.create.return_value = _stub_response("All clear.")
-    summary = generate_executive_summary(
+    client.messages.create.return_value = _stub_response({
+        "headline": "All scenarios passed.",
+        "launch_decision": "READY",
+        "decision_rationale": "1/1 scenarios pass; auth + cleanup OK.",
+        "blockers": [],
+        "what_worked": ["s01: smoke flow"],
+        "not_tested": [],
+        "notable": [],
+        "next_steps": [],
+    })
+    out = generate_executive_summary(
         client=client, run=_run(), model="claude-opus-4-7"
     )
-    assert summary == "All clear."
+    assert out.launch_decision == "READY"
+    assert out.headline == "All scenarios passed."
+    assert out.what_worked == ["s01: smoke flow"]
     client.messages.create.assert_called_once()
 
 
@@ -66,7 +77,8 @@ def test_generate_executive_summary_falls_back_when_malformed():
     bad = MagicMock()
     bad.content = []  # no tool_use block
     client.messages.create.return_value = bad
-    summary = generate_executive_summary(
+    out = generate_executive_summary(
         client=client, run=_run(), model="claude-opus-4-7"
     )
-    assert "summary unavailable" in summary.lower()
+    assert out.launch_decision == "NEEDS RE-RUN"
+    assert "unavailable" in out.headline.lower()

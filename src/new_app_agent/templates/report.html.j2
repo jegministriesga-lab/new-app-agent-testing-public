@@ -13,7 +13,23 @@
   .pill.high     { background: #ffe6c2; color: #7a4500; }
   .pill.medium   { background: #fff4ce; color: #6a5400; }
   .pill.low      { background: #e6f0ff; color: #154080; }
-  .summary { background: #f9f9fb; padding: 1rem; border-radius: 8px; }
+  .summary { background: #f9f9fb; padding: 1rem 1.2rem; border-radius: 8px; margin: 1rem 0; }
+  .summary h2 { margin-top: 0; }
+  .summary .headline { font-size: 1.1rem; font-weight: 600; margin: 0.5rem 0 1rem; }
+  .summary .decision { display: inline-block; padding: 0.3rem 0.8rem; border-radius: 4px; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; }
+  .summary .decision.READY { background: #d4f4dd; color: #1a5d2b; }
+  .summary .decision.NOT-READY { background: #fde2e2; color: #7a0d0d; }
+  .summary .decision.NEEDS-RE-RUN { background: #fff4ce; color: #6a5400; }
+  .summary .rationale { color: #444; margin: 0.6rem 0 1rem; }
+  .summary section { margin-top: 1rem; }
+  .summary section h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+  .summary section ul { margin: 0; padding-left: 1.4rem; }
+  .summary section li { margin-bottom: 0.3rem; }
+  .quality { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; background: #fff; padding: 0.8rem; border: 1px solid #e3e3e3; border-radius: 6px; margin: 1rem 0; }
+  .quality .stat { text-align: center; }
+  .quality .stat .v { font-size: 1.4rem; font-weight: 700; }
+  .quality .stat .k { color: #555; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .quality .stat.warn .v { color: #c0392b; }
   .filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1.5rem 0; align-items: center; }
   .filters button { padding: 0.3rem 0.7rem; border: 1px solid #ccc; background: white; border-radius: 4px; cursor: pointer; }
   .filters button.active { background: #1a1a1a; color: white; border-color: #1a1a1a; }
@@ -51,7 +67,53 @@
   </div>
   <div class="summary">
     <h2>Executive summary</h2>
-    <p>{{ data.executive_summary }}</p>
+    <span class="decision {{ data.executive_summary.launch_decision.replace(' ', '-') }}">{{ data.executive_summary.launch_decision }}</span>
+    <p class="headline">{{ data.executive_summary.headline }}</p>
+    <p class="rationale">{{ data.executive_summary.decision_rationale }}</p>
+
+    {% if data.executive_summary.blockers %}
+    <section>
+      <h3>🚫 Blockers</h3>
+      <ul>{% for b in data.executive_summary.blockers %}<li>{{ b }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if data.executive_summary.what_worked %}
+    <section>
+      <h3>✓ What worked</h3>
+      <ul>{% for w in data.executive_summary.what_worked %}<li>{{ w }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if data.executive_summary.not_tested %}
+    <section>
+      <h3>⊘ Not tested</h3>
+      <ul>{% for n in data.executive_summary.not_tested %}<li>{{ n }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if data.executive_summary.notable %}
+    <section>
+      <h3>💡 Notable</h3>
+      <ul>{% for n in data.executive_summary.notable %}<li>{{ n }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if data.executive_summary.next_steps %}
+    <section>
+      <h3>→ Next steps</h3>
+      <ul>{% for s in data.executive_summary.next_steps %}<li>{{ s }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="quality">
+    <div class="stat"><div class="v">{{ data.quality.total_scenarios }}</div><div class="k">Scenarios</div></div>
+    <div class="stat"><div class="v">{{ data.quality.by_status.pass }}</div><div class="k">Passed</div></div>
+    <div class="stat {% if data.quality.by_status.fail > 0 %}warn{% endif %}"><div class="v">{{ data.quality.by_status.fail }}</div><div class="k">Failed</div></div>
+    <div class="stat {% if data.quality.by_status.inconclusive > 0 %}warn{% endif %}"><div class="v">{{ data.quality.by_status.inconclusive }}</div><div class="k">Inconclusive</div></div>
+    <div class="stat {% if data.quality.coverage_pct < 0.8 %}warn{% endif %}"><div class="v">{{ "%.0f"|format(data.quality.coverage_pct * 100) }}%</div><div class="k">Coverage</div></div>
+    <div class="stat {% if data.quality.auth_fail > 0 %}warn{% endif %}"><div class="v">{{ data.quality.auth_pass }}/{{ data.quality.auth_pass + data.quality.auth_fail }}</div><div class="k">Auth OK</div></div>
   </div>
   <div class="filters">
     <strong>Severity:</strong>
