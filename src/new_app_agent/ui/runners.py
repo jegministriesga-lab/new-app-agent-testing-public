@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,19 @@ from .events import DoneEvent, ErrorEvent, EventEmitter, PhaseEvent
 from .models import AppConfig
 from .run_artifacts import RunArtifacts
 from .secrets import SecretsStore
+
+
+async def _run_in_fresh_thread(func, /, *args, **kwargs):
+    """Run a sync function in a brand-new thread, then tear it down.
+
+    Unlike asyncio.to_thread (which reuses workers from a shared pool),
+    this gives the call a thread that has never seen sync_playwright,
+    avoiding the 'Sync API inside the asyncio loop' error that triggers
+    when Playwright's per-thread loop state survives between calls.
+    """
+    loop = asyncio.get_event_loop()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+        return await loop.run_in_executor(ex, lambda: func(*args, **kwargs))
 
 
 def make_plan_runner(
@@ -82,7 +96,7 @@ def make_execute_runner(
         for p in plan.personas:
             await emitter.emit(PhaseEvent(phase="auth_health_check", message=f"checking {p.id}"))
             try:
-                sess = await asyncio.to_thread(
+                sess = await _run_in_fresh_thread(
                     provider.health_check,
                     app_url=app.url,
                     app_config=app.auth_config,
@@ -106,24 +120,26 @@ def make_execute_runner(
                     summary=f"persona {scenario.persona} unavailable",
                 ))
                 continue
-            with BrowserSession(
-                headless=True,
-                secret=hmac_secret,
-                user_id=persona.pco_id,
-                run_id=str(run_id),
-                storage_state=_storage_state_to_path(sessions[persona.id].storage_state_json, run_id),
-            ) as sess:
-                result = await asyncio.to_thread(
-                    run_scenario,
-                    client=client,
-                    scenario=scenario,
-                    persona=persona,
-                    target_url=app.url,
-                    brief_text=brief_text,
-                    session=sess,
-                    model=executor_model,
-                    event_emitter=emitter,
-                )
+            storage_path = _storage_state_to_path(sessions[persona.id].storage_state_json, run_id)
+            def _run_one(scenario=scenario, persona=persona, storage_path=storage_path):
+                with BrowserSession(
+                    headless=True,
+                    secret=hmac_secret,
+                    user_id=persona.pco_id,
+                    run_id=str(run_id),
+                    storage_state=storage_path,
+                ) as sess:
+                    return run_scenario(
+                        client=client,
+                        scenario=scenario,
+                        persona=persona,
+                        target_url=app.url,
+                        brief_text=brief_text,
+                        session=sess,
+                        model=executor_model,
+                        event_emitter=emitter,
+                    )
+            result = await _run_in_fresh_thread(_run_one)
             scenario_results.append(result)
 
         cleanup_actor = next(
