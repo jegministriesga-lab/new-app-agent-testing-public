@@ -44,14 +44,26 @@ def _mock_anthropic_response(payload: dict):
     block.input = payload
     resp = MagicMock()
     resp.content = [block]
+    resp.stop_reason = "tool_use"
     return resp
+
+
+def _wire_streaming_mock(fake_client: MagicMock, payload: dict) -> None:
+    """Configure fake_client.messages.stream(...) to behave like the real SDK ctx mgr."""
+    response = _mock_anthropic_response(payload)
+    stream_obj = MagicMock()
+    stream_obj.__enter__ = MagicMock(return_value=stream_obj)
+    stream_obj.__exit__ = MagicMock(return_value=False)
+    stream_obj.__iter__ = MagicMock(return_value=iter([]))
+    stream_obj.get_final_message = MagicMock(return_value=response)
+    fake_client.messages.stream.return_value = stream_obj
 
 
 def test_plan_from_brief_happy_path(tmp_path: Path):
     brief = tmp_path / "brief.md"
     brief.write_text("## Permissions\n- admin only on /admin\n", encoding="utf-8")
     fake_client = MagicMock()
-    fake_client.messages.create.return_value = _mock_anthropic_response(_stub_planner_output())
+    _wire_streaming_mock(fake_client, _stub_planner_output())
     plan = plan_from_brief(
         client=fake_client,
         brief_path=brief,
@@ -74,7 +86,7 @@ def test_plan_rejects_missing_permissions_brief(tmp_path: Path):
     payload["concerns"] = ["BRIEF_LACKS_PERMISSIONS"]
     payload["personas"] = []
     payload["scenarios"] = []
-    fake_client.messages.create.return_value = _mock_anthropic_response(payload)
+    _wire_streaming_mock(fake_client, payload)
     with pytest.raises(PlannerError, match="permissions"):
         plan_from_brief(
             client=fake_client, brief_path=brief, target_url="https://x.local",
@@ -86,7 +98,7 @@ def test_focus_filter_drops_non_matching(tmp_path: Path):
     brief = tmp_path / "brief.md"
     brief.write_text("## Permissions\n- admin only", encoding="utf-8")
     fake_client = MagicMock()
-    fake_client.messages.create.return_value = _mock_anthropic_response(_stub_planner_output())
+    _wire_streaming_mock(fake_client, _stub_planner_output())
     plan = plan_from_brief(
         client=fake_client, brief_path=brief, target_url="https://x.local",
         app_name_hint="x", focus="block_admin", model="claude-opus-4-7",

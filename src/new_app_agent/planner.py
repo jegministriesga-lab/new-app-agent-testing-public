@@ -68,14 +68,17 @@ def plan_from_brief(
 ) -> TestPlan:
     _emit_sync(event_emitter, _phase_event("planning", f"reading brief {brief_path.name}"))
     brief_text = brief_path.read_text(encoding="utf-8")
-    response = client.messages.create(
+    with client.messages.stream(
         model=model,
         max_tokens=32768,
         system=_system_prompt(),
         tools=[_PLANNER_TOOL],
         tool_choice={"type": "tool", "name": "emit_plan"},
         messages=[{"role": "user", "content": _user_prompt(brief_text, target_url, app_name_hint, focus)}],
-    )
+    ) as stream:
+        for _ in stream:
+            pass
+        response = stream.get_final_message()
     if response.stop_reason == "max_tokens":
         raise PlannerError(
             "Planner output truncated by max_tokens. Even at 32k output tokens the "
