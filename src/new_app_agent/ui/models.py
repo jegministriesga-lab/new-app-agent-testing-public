@@ -20,6 +20,18 @@ class PersonaSeed(BaseModel):
     id: str
     user_id: str
 
+    @field_validator("id")
+    @classmethod
+    def _id_is_slug(cls, v: str) -> str:
+        import re
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", v):
+            raise ValueError(
+                f"persona id must match [a-z][a-z0-9_-]* (got {v!r}). "
+                "Use lowercase letters/digits/underscores/hyphens only — "
+                "no spaces, colons, or 'id:' prefixes."
+            )
+        return v
+
 
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
