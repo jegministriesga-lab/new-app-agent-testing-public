@@ -70,12 +70,18 @@ def plan_from_brief(
     brief_text = brief_path.read_text(encoding="utf-8")
     response = client.messages.create(
         model=model,
-        max_tokens=4096,
+        max_tokens=16384,
         system=_system_prompt(),
         tools=[_PLANNER_TOOL],
         tool_choice={"type": "tool", "name": "emit_plan"},
         messages=[{"role": "user", "content": _user_prompt(brief_text, target_url, app_name_hint, focus)}],
     )
+    if response.stop_reason == "max_tokens":
+        raise PlannerError(
+            "Planner output truncated by max_tokens. The brief likely produced more "
+            "personas/scenarios than fit in 16k output tokens — split the brief into "
+            "smaller pieces or raise max_tokens further in planner.py."
+        )
     raw = _extract_tool_input(response)
     output = PlannerOutput.model_validate(raw)
 
