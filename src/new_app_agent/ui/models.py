@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class AuthProviderType(str, Enum):
@@ -32,6 +32,16 @@ class AppConfig(BaseModel):
     auth_config: dict[str, str] = Field(default_factory=dict)
     personas_seed: list[PersonaSeed] = Field(default_factory=list)
     created_at: datetime
+
+    @field_validator("url")
+    @classmethod
+    def _url_has_scheme(cls, v: str) -> str:
+        if not (v.startswith("http://") or v.startswith("https://")):
+            raise ValueError(
+                "url must include http:// or https:// scheme "
+                f"(got {v!r}). Example: https://ap.linkedup.com"
+            )
+        return v.rstrip("/")
 
 
 class AppsFile(BaseModel):

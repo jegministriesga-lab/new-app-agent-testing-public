@@ -62,7 +62,7 @@ def test_update_changes_fields(tmp_path: Path):
 def test_delete_removes_app(tmp_path: Path):
     r = AppRegistry(base_dir=tmp_path)
     r.register(AppConfig(
-        id="bap", name="BAP", url="x", brief_path="x",
+        id="bap", name="BAP", url="https://x", brief_path="x",
         auth_provider=AuthProviderType.PCO, auth_config={}, personas_seed=[],
         created_at=datetime(2026, 5, 2, 14, 0, 0),
     ))
@@ -73,7 +73,7 @@ def test_delete_removes_app(tmp_path: Path):
 def test_persists_across_instances(tmp_path: Path):
     r1 = AppRegistry(base_dir=tmp_path)
     r1.register(AppConfig(
-        id="bap", name="BAP", url="x", brief_path="x",
+        id="bap", name="BAP", url="https://x", brief_path="x",
         auth_provider=AuthProviderType.PCO, auth_config={}, personas_seed=[],
         created_at=datetime(2026, 5, 2, 14, 0, 0),
     ))
