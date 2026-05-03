@@ -81,6 +81,15 @@ function app() {
       this.route = 'app-detail';
     },
 
+    async editSavedPlan(planRunId) {
+      this.planRunId = planRunId;
+      this.planLoading = false;
+      this.planPhase = '';
+      this.currentPlan = null;
+      this.route = 'plan-editor';
+      await this.loadPlanYaml(planRunId);
+    },
+
     async executeSavedPlan(planRunId) {
       const r = await fetch(`/api/apps/${this.currentApp.id}/execute`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
