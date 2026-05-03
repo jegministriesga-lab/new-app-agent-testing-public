@@ -111,6 +111,16 @@ function app() {
       await this.loadPlanYaml(planRunId);
     },
 
+    async duplicateSavedPlan(planRunId) {
+      const r = await fetch(`/api/apps/${this.currentApp.id}/saved-plans/${planRunId}/duplicate`, {method: 'POST'});
+      if (!r.ok) { alert(`Duplicate failed: ${await r.text()}`); return; }
+      const { run_id } = await r.json();
+      const sp = await fetch(`/api/apps/${this.currentApp.id}/saved-plans`);
+      this.savedPlans = await sp.json();
+      // Open the new copy in the editor so the user can immediately trim it.
+      this.editSavedPlan(run_id);
+    },
+
     async executeSavedPlan(planRunId) {
       const r = await fetch(`/api/apps/${this.currentApp.id}/execute`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},

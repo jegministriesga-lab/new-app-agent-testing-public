@@ -100,6 +100,28 @@ def test_delete_saved_plan_unknown_404(client):
     assert r.status_code == 404
 
 
+def test_duplicate_saved_plan_creates_new_run_id(client, tmp_path):
+    _make_app(client)
+    rid = _seed_plan_only(tmp_path)
+    r = client.post(f"/api/apps/bap/saved-plans/{rid}/duplicate")
+    assert r.status_code == 201
+    new_id = r.json()["run_id"]
+    assert new_id != str(rid)
+    # Both original and copy should now be listed
+    listed = client.get("/api/apps/bap/saved-plans").json()
+    ids = {sp["run_id"] for sp in listed}
+    assert str(rid) in ids and new_id in ids
+    # Both should have identical persona/scenario counts (same source plan)
+    by_id = {sp["run_id"]: sp for sp in listed}
+    assert by_id[str(rid)]["scenario_count"] == by_id[new_id]["scenario_count"]
+
+
+def test_duplicate_saved_plan_unknown_404(client):
+    _make_app(client)
+    r = client.post(f"/api/apps/bap/saved-plans/{uuid4()}/duplicate")
+    assert r.status_code == 404
+
+
 def test_delete_saved_plan_refuses_executed_run(client, tmp_path):
     _make_app(client)
     rid = _seed_run(client, tmp_path)  # has run.json — was executed

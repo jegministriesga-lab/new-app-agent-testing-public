@@ -35,6 +35,23 @@ def list_saved_plans(request: Request, app_id: str) -> list[dict]:
     return state.artifacts.list_saved_plans(app_id)
 
 
+@router.post("/apps/{app_id}/saved-plans/{run_id}/duplicate", status_code=201)
+def duplicate_saved_plan(request: Request, app_id: str, run_id: UUID) -> dict:
+    """Copy an existing saved plan to a new run_id; return the new run_id."""
+    from uuid import uuid4
+    state = request.app.state
+    if state.registry.get(app_id) is None:
+        raise HTTPException(status_code=404, detail=f"app {app_id} not found")
+    src_dir = state.artifacts.run_dir(app_id=app_id, run_id=run_id)
+    src_plan = src_dir / "plan.yaml"
+    if not src_plan.exists():
+        raise HTTPException(status_code=404, detail="source plan not found")
+    new_id = uuid4()
+    yaml_text = src_plan.read_text(encoding="utf-8")
+    state.artifacts.save_plan_yaml(app_id, new_id, yaml_text=yaml_text)
+    return {"run_id": str(new_id)}
+
+
 @router.delete("/apps/{app_id}/saved-plans/{run_id}", status_code=204)
 def delete_saved_plan(request: Request, app_id: str, run_id: UUID) -> None:
     state = request.app.state
