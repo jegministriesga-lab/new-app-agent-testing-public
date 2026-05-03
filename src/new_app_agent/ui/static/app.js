@@ -268,14 +268,21 @@ function app() {
 
     async setPersonaCreds(personaId) {
       const c = this.personaCreds[personaId];
-      if (!c?.email || !c?.password) return;
-      await fetch(`/api/apps/${this.currentApp.id}/secrets/persona`, {
+      if (!c?.email || !c?.password) {
+        alert(`Enter both email and password for ${personaId} before saving.`);
+        return;
+      }
+      const r = await fetch(`/api/apps/${this.currentApp.id}/secrets/persona`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           persona_id: personaId, provider: this.currentApp.auth_provider,
           email: c.email, password: c.password,
         }),
       });
+      if (!r.ok) {
+        alert(`Save creds failed (${r.status}): ${await r.text()}`);
+        return;
+      }
       c.email = ''; c.password = '';
       // Refresh status indicators without leaving the edit form.
       const s = await fetch(`/api/apps/${this.currentApp.id}/secrets/status`);
