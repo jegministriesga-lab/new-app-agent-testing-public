@@ -128,6 +128,7 @@ def make_execute_runner(
 
         cleanup = await asyncio.to_thread(
             cleanup_run, base_url=app.url, secret=hmac_secret, run_id=run_id,
+            path_prefix=app.test_mode_path_prefix,
             event_emitter=emitter,
         )
         finished = datetime.now(timezone.utc)

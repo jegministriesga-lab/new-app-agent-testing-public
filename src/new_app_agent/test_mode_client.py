@@ -19,11 +19,14 @@ class TestModeClient:
         base_url: str,
         secret: str,
         run_id: UUID,
+        path_prefix: str = "",
         transport: Optional[httpx.BaseTransport] = None,
         timeout: float = 15.0,
     ) -> None:
         self._secret = secret
         self._run_id = str(run_id)
+        # Strip a single trailing slash so concatenation doesn't double up.
+        self._prefix = path_prefix.rstrip("/")
         self._client = httpx.Client(
             base_url=base_url,
             transport=transport,
@@ -48,12 +51,12 @@ class TestModeClient:
         return self._client.post(path, **kw)
 
     def cleanup(self) -> dict[str, int]:
-        resp = self.post("/admin/test/cleanup")
+        resp = self.post(f"{self._prefix}/admin/test/cleanup")
         resp.raise_for_status()
         return resp.json().get("deleted", {})
 
     def status_live_test_records(self) -> int:
-        resp = self.get("/admin/test/status")
+        resp = self.get(f"{self._prefix}/admin/test/status")
         resp.raise_for_status()
         return int(resp.json()["live_test_records"])
 

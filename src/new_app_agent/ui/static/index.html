@@ -138,6 +138,10 @@
           Supabase URL
           <input x-model="currentApp.auth_config.supabase_url">
         </label>
+        <label>
+          Test-mode endpoint prefix
+          <input x-model="currentApp.test_mode_path_prefix" placeholder="(empty for /admin/test/*, '/api' for Next.js)">
+        </label>
 
         <h3>HMAC secret</h3>
         <label>Set new <input type="password" x-model="newHmac"></label>

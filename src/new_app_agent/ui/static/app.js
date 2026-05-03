@@ -249,7 +249,7 @@ function app() {
     },
 
     async updateApp() {
-      const allowed = ['name', 'url', 'brief_path', 'auth_provider', 'auth_config', 'personas_seed'];
+      const allowed = ['name', 'url', 'brief_path', 'auth_provider', 'auth_config', 'personas_seed', 'test_mode_path_prefix'];
       const body = {};
       for (const k of allowed) body[k] = this.currentApp[k];
       await fetch(`/api/apps/${this.currentApp.id}`, {

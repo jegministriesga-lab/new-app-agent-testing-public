@@ -204,10 +204,11 @@ def cleanup_run(
     base_url: str,
     secret: str,
     run_id: UUID,
+    path_prefix: str = "",
     event_emitter: "Optional[EventEmitter]" = None,
 ) -> CleanupResult:
     try:
-        with TestModeClient(base_url=base_url, secret=secret, run_id=run_id) as c:
+        with TestModeClient(base_url=base_url, secret=secret, run_id=run_id, path_prefix=path_prefix) as c:
             deleted = c.cleanup()
             remaining = c.status_live_test_records()
         if remaining != 0:

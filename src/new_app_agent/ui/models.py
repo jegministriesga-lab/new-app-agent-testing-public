@@ -43,6 +43,7 @@ class AppConfig(BaseModel):
     auth_provider: AuthProviderType
     auth_config: dict[str, str] = Field(default_factory=dict)
     personas_seed: list[PersonaSeed] = Field(default_factory=list)
+    test_mode_path_prefix: str = ""
     created_at: datetime
 
     @field_validator("url")
