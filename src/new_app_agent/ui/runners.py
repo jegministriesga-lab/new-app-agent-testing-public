@@ -48,7 +48,10 @@ def make_plan_runner(
     artifacts: RunArtifacts,
 ):
     async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
-        client = anthropic.Anthropic(api_key=anthropic_key)
+        # max_retries=8 with the SDK's exponential backoff handles 429
+        # rate-limit blips that are common during multi-scenario runs
+        # against tier-1 input-tokens-per-minute caps.
+        client = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
         await emitter.emit(PhaseEvent(phase="planning", message=f"reading {Path(app.brief_path).name}"))
         plan = await asyncio.to_thread(
             plan_from_brief,
@@ -82,7 +85,10 @@ def make_execute_runner(
     reporter_model: str, artifacts: RunArtifacts,
 ):
     async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
-        client = anthropic.Anthropic(api_key=anthropic_key)
+        # max_retries=8 with the SDK's exponential backoff handles 429
+        # rate-limit blips that are common during multi-scenario runs
+        # against tier-1 input-tokens-per-minute caps.
+        client = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
         plan = load_plan(plan_path)
         brief_text = Path(app.brief_path).read_text(encoding="utf-8")
 
@@ -139,7 +145,14 @@ def make_execute_runner(
                         model=executor_model,
                         event_emitter=emitter,
                     )
-            result = await _run_in_fresh_thread(_run_one)
+            try:
+                result = await _run_in_fresh_thread(_run_one)
+            except Exception as e:  # noqa: BLE001
+                result = ScenarioResult(
+                    scenario_id=scenario.id,
+                    status=ScenarioStatus.INCONCLUSIVE,
+                    summary=f"scenario raised: {type(e).__name__}: {e}"[:300],
+                )
             scenario_results.append(result)
 
         cleanup_actor = next(
