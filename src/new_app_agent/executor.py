@@ -111,6 +111,12 @@ def run_scenario(
     final_summary = "scenario did not call end_scenario"
 
     deadline = time.monotonic() + timeout_seconds if timeout_seconds > 0 else None
+    # Loop-detection: track the last few (tool_name, args_json) signatures.
+    # Three identical calls in a row means the page isn't advancing and the
+    # model is spinning — abort to save tokens and wall time.
+    import json as _json
+    recent_calls: list[str] = []
+    LOOP_DETECT_THRESHOLD = 3
 
     for _ in range(max_iterations):
         if deadline is not None and time.monotonic() > deadline:
@@ -131,6 +137,26 @@ def run_scenario(
         ]})
         if not tool_uses:
             final_summary = "model emitted no tool calls"
+            break
+        # Loop-detection: signature of this turn's tool calls.
+        try:
+            signature = _json.dumps(
+                [(b.name, dict(b.input)) for b in tool_uses], sort_keys=True, default=str
+            )
+        except Exception:  # noqa: BLE001
+            signature = ""
+        recent_calls.append(signature)
+        recent_calls = recent_calls[-LOOP_DETECT_THRESHOLD:]
+        if (
+            signature
+            and len(recent_calls) >= LOOP_DETECT_THRESHOLD
+            and all(s == signature for s in recent_calls)
+        ):
+            final_summary = (
+                f"aborted: model repeated the same tool call "
+                f"{LOOP_DETECT_THRESHOLD}x in a row without progress "
+                f"(signature: {signature[:120]})"
+            )
             break
         tool_results = []
         for b in tool_uses:
