@@ -35,6 +35,23 @@ def list_saved_plans(request: Request, app_id: str) -> list[dict]:
     return state.artifacts.list_saved_plans(app_id)
 
 
+@router.delete("/apps/{app_id}/saved-plans/{run_id}", status_code=204)
+def delete_saved_plan(request: Request, app_id: str, run_id: UUID) -> None:
+    state = request.app.state
+    if state.registry.get(app_id) is None:
+        raise HTTPException(status_code=404, detail=f"app {app_id} not found")
+    run_dir = state.artifacts.run_dir(app_id=app_id, run_id=run_id)
+    if not run_dir.exists() or not (run_dir / "plan.yaml").exists():
+        raise HTTPException(status_code=404, detail="saved plan not found")
+    if (run_dir / "run.json").exists():
+        raise HTTPException(
+            status_code=409,
+            detail="run was executed; delete from run history instead of saved plans",
+        )
+    import shutil
+    shutil.rmtree(run_dir)
+
+
 @router.get("/runs/{run_id}")
 def get_run(request: Request, run_id: UUID) -> dict:
     state = request.app.state

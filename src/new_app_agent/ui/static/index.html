@@ -59,6 +59,7 @@
                 — <span x-text="`${sp.persona_count} personas, ${sp.scenario_count} scenarios`"></span>
                 <button type="button" @click="editSavedPlan(sp.run_id)">Edit</button>
                 <button type="button" @click="executeSavedPlan(sp.run_id)" :disabled="!canExecute">Execute</button>
+                <button type="button" class="danger" @click="deleteSavedPlan(sp.run_id)">Delete</button>
               </li>
             </template>
           </ul>

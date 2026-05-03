@@ -86,6 +86,29 @@ def test_list_saved_plans_unknown_app_404(client):
     assert r.status_code == 404
 
 
+def test_delete_saved_plan_removes_dir(client, tmp_path):
+    _make_app(client)
+    rid = _seed_plan_only(tmp_path)
+    r = client.delete(f"/api/apps/bap/saved-plans/{rid}")
+    assert r.status_code == 204
+    assert client.get("/api/apps/bap/saved-plans").json() == []
+
+
+def test_delete_saved_plan_unknown_404(client):
+    _make_app(client)
+    r = client.delete(f"/api/apps/bap/saved-plans/{uuid4()}")
+    assert r.status_code == 404
+
+
+def test_delete_saved_plan_refuses_executed_run(client, tmp_path):
+    _make_app(client)
+    rid = _seed_run(client, tmp_path)  # has run.json — was executed
+    # Add a plan.yaml so list_saved_plans wouldn't pick it up but the delete handler still has to refuse
+    (tmp_path / "runs" / "bap" / str(rid) / "plan.yaml").write_text("version: 1\n", encoding="utf-8")
+    r = client.delete(f"/api/apps/bap/saved-plans/{rid}")
+    assert r.status_code == 409
+
+
 def test_list_runs_empty(client, tmp_path):
     _make_app(client)
     r = client.get("/api/runs?app_id=bap")

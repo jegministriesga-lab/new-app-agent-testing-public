@@ -81,6 +81,14 @@ function app() {
       this.route = 'app-detail';
     },
 
+    async deleteSavedPlan(planRunId) {
+      if (!confirm('Delete this saved plan? This removes the plan.yaml from disk.')) return;
+      const r = await fetch(`/api/apps/${this.currentApp.id}/saved-plans/${planRunId}`, {method: 'DELETE'});
+      if (!r.ok) { alert(`Delete failed: ${await r.text()}`); return; }
+      const sp = await fetch(`/api/apps/${this.currentApp.id}/saved-plans`);
+      this.savedPlans = await sp.json();
+    },
+
     async editSavedPlan(planRunId) {
       this.planRunId = planRunId;
       this.planLoading = false;
