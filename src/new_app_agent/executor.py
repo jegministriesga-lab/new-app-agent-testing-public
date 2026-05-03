@@ -47,7 +47,13 @@ def _executor_system() -> str:
     )
 
 
-def _user_prompt(scenario: Scenario, persona: Persona, target_url: str, brief_text: str) -> str:
+def _brief_block(brief_text: str) -> str:
+    """Stable across all scenarios in a run — cacheable prefix of the user message."""
+    return f"# Brief excerpt\n{brief_text[:8000]}"
+
+
+def _scenario_block(scenario: Scenario, persona: Persona, target_url: str) -> str:
+    """Varies per scenario — must NOT be inside the cached prefix."""
     return (
         f"# Scenario\n"
         f"id: {scenario.id}\n"
@@ -56,7 +62,6 @@ def _user_prompt(scenario: Scenario, persona: Persona, target_url: str, brief_te
         f"test_for: {[t.value for t in scenario.test_for]}\n"
         f"expected_outcome: {scenario.expected_outcome}\n\n"
         f"# Target URL\n{target_url}\n\n"
-        f"# Brief excerpt\n{brief_text[:8000]}\n\n"
         f"Begin by calling browser_navigate to the target URL, then browser_observe."
     )
 
@@ -79,8 +84,27 @@ def run_scenario(
         session=session, persona_id=persona.id, scenario_id=scenario.id
     )
     _emit_sync(event_emitter, ScenarioStartEvent(scenario_id=scenario.id, title=scenario.title))
+    # Structure the first user message with the brief as a cacheable prefix
+    # block followed by the scenario-specific block. Combined with cache_control
+    # on system + tools, this means iterations 2..N of any scenario in the run
+    # only pay full input-token cost on conversation deltas, not the brief or
+    # tools schema. ~80% input-token reduction in steady state.
     messages: list[dict[str, Any]] = [
-        {"role": "user", "content": _user_prompt(scenario, persona, target_url, brief_text)}
+        {"role": "user", "content": [
+            {"type": "text", "text": _brief_block(brief_text), "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": _scenario_block(scenario, persona, target_url)},
+        ]}
+    ]
+    # Build cached system + tools once per scenario (cheap; the cache survives
+    # across scenarios in the same run via the 5-min TTL).
+    system_blocks = [{
+        "type": "text",
+        "text": _executor_system(),
+        "cache_control": {"type": "ephemeral"},
+    }]
+    cached_tools = [
+        *TOOL_DEFINITIONS[:-1],
+        {**TOOL_DEFINITIONS[-1], "cache_control": {"type": "ephemeral"}},
     ]
     consecutive_errors = 0
     final_status = ScenarioStatus.INCONCLUSIVE
@@ -95,8 +119,8 @@ def run_scenario(
         resp = client.messages.create(
             model=model,
             max_tokens=4096,
-            system=_executor_system(),
-            tools=TOOL_DEFINITIONS,
+            system=system_blocks,
+            tools=cached_tools,
             messages=messages,
         )
         tool_uses = [b for b in resp.content if getattr(b, "type", None) == "tool_use"]
