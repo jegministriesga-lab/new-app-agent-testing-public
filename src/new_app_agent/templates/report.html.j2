@@ -30,6 +30,24 @@
   .quality .stat .v { font-size: 1.4rem; font-weight: 700; }
   .quality .stat .k { color: #555; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
   .quality .stat.warn .v { color: #c0392b; }
+  .scenarios { margin: 1.5rem 0; }
+  .scenarios table { width: 100%; border-collapse: collapse; }
+  .scenarios th, .scenarios td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid #eee; vertical-align: top; }
+  .scenarios th { font-size: 0.85rem; color: #555; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+  .scenarios .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; color: #555; white-space: nowrap; }
+  .scenarios .title { font-weight: 600; }
+  .scenarios .desc { color: #555; font-size: 0.85rem; margin-top: 0.2rem; }
+  .scenarios .status { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
+  .scenarios .status.pass { background: #d4f4dd; color: #1a5d2b; }
+  .scenarios .status.fail { background: #fde2e2; color: #7a0d0d; }
+  .scenarios .status.inconclusive { background: #fff4ce; color: #6a5400; }
+  .scenarios .summary-cell { color: #444; font-size: 0.9rem; }
+  .scenarios .findings-mini { margin-top: 0.3rem; font-size: 0.8rem; color: #555; }
+  .scenarios .findings-mini .sev { display: inline-block; padding: 0 0.4rem; border-radius: 3px; margin-right: 0.3rem; }
+  .scenarios .findings-mini .sev.critical { background: #fde2e2; color: #7a0d0d; }
+  .scenarios .findings-mini .sev.high { background: #ffe6c2; color: #7a4500; }
+  .scenarios .findings-mini .sev.medium { background: #fff4ce; color: #6a5400; }
+  .scenarios .findings-mini .sev.low { background: #e6f0ff; color: #154080; }
   .filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1.5rem 0; align-items: center; }
   .filters button { padding: 0.3rem 0.7rem; border: 1px solid #ccc; background: white; border-radius: 4px; cursor: pointer; }
   .filters button.active { background: #1a1a1a; color: white; border-color: #1a1a1a; }
@@ -105,6 +123,36 @@
       <ul>{% for s in data.executive_summary.next_steps %}<li>{{ s }}</li>{% endfor %}</ul>
     </section>
     {% endif %}
+  </div>
+
+  <div class="scenarios">
+    <h2>Scenarios</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Test</th><th>Result</th><th>Summary</th></tr>
+      </thead>
+      <tbody>
+      {% for row in data.scenario_rows %}
+        <tr>
+          <td class="id">{{ row.id }}</td>
+          <td>
+            <div class="title">{{ row.title }}</div>
+            {% if row.expected_outcome %}<div class="desc">Expected: {{ row.expected_outcome }}</div>{% endif %}
+            {% if row.persona %}<div class="desc">Persona: {{ row.persona }}</div>{% endif %}
+          </td>
+          <td><span class="status {{ row.status }}">{% if row.status == 'pass' %}✓ PASS{% elif row.status == 'fail' %}✗ FAIL{% else %}— INCONCLUSIVE{% endif %}</span></td>
+          <td class="summary-cell">
+            {{ row.summary or '' }}
+            {% if row.finding_counts %}
+            <div class="findings-mini">
+              {% for sev, count in row.finding_counts.items() %}{% if count > 0 %}<span class="sev {{ sev }}">{{ count }} {{ sev }}</span>{% endif %}{% endfor %}
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
 
   <div class="quality">

@@ -56,6 +56,20 @@
 {% for s in data.executive_summary.next_steps %}- {{ s }}
 {% endfor %}{% endif %}
 
+## Scenarios
+
+{% for row in data.scenario_rows %}### `{{ row.id }}` — {{ row.title }} {% if row.status == 'pass' %}✓ PASS{% elif row.status == 'fail' %}✗ FAIL{% else %}— INCONCLUSIVE{% endif %}
+
+{% if row.persona %}**Persona:** {{ row.persona }}{% endif %}
+{% if row.expected_outcome %}**Expected:** {{ row.expected_outcome }}{% endif %}
+
+{{ row.summary }}
+{% set fcounts = row.finding_counts %}{% if fcounts.critical or fcounts.high or fcounts.medium or fcounts.low %}
+**Findings:** {% if fcounts.critical %}{{ fcounts.critical }} critical{% endif %}{% if fcounts.high %} {{ fcounts.high }} high{% endif %}{% if fcounts.medium %} {{ fcounts.medium }} medium{% endif %}{% if fcounts.low %} {{ fcounts.low }} low{% endif %}
+{% endif %}
+---
+{% endfor %}
+
 ## Findings
 
 {% for sr in data.run.scenario_results %}{% for f in sr.findings %}

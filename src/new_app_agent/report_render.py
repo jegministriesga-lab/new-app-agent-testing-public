@@ -29,11 +29,24 @@ class RunQuality:
 
 
 @dataclass(frozen=True, slots=True)
+class ScenarioRow:
+    """One row per scenario for the per-scenario results table."""
+    id: str
+    title: str
+    persona: str
+    expected_outcome: str
+    status: str  # pass | fail | inconclusive
+    summary: str
+    finding_counts: dict[str, int]  # severity → count for this scenario
+
+
+@dataclass(frozen=True, slots=True)
 class ReportData:
     run: RunResult
     executive_summary: ExecutiveSummary
     severity_counts: dict[str, int]
     quality: RunQuality
+    scenario_rows: list[ScenarioRow]
 
     @classmethod
     def from_run(
@@ -73,11 +86,48 @@ class ReportData:
             auth_fail=auth_fail,
             cleanup_ok=run.cleanup.success if run.cleanup else False,
         )
+        # Build per-scenario rows. Plan provides title/persona/expected_outcome;
+        # ScenarioResult provides the run-time status/summary/findings.
+        plan_by_id = {s.id: s for s in run.plan.scenarios} if run.plan else {}
+        rows: list[ScenarioRow] = []
+        # First, every scenario the plan declared (so a scenario that didn't
+        # even start still shows up — currently scenario_results is one-per-run
+        # so this branch is mostly defensive).
+        seen: set[str] = set()
+        for sr in run.scenario_results:
+            seen.add(sr.scenario_id)
+            spec = plan_by_id.get(sr.scenario_id)
+            sev_c: Counter[str] = Counter(f.severity.value for f in sr.findings)
+            rows.append(ScenarioRow(
+                id=sr.scenario_id,
+                title=spec.title if spec else sr.scenario_id,
+                persona=spec.persona if spec else "",
+                expected_outcome=spec.expected_outcome if spec else "",
+                status=sr.status.value,
+                summary=sr.summary,
+                finding_counts={s.value: sev_c.get(s.value, 0) for s in Severity},
+            ))
+        # Append any planned scenarios that never produced a ScenarioResult
+        # (shouldn't happen with current runner but is harmless if it does).
+        for spec in (run.plan.scenarios if run.plan else []):
+            if spec.id in seen:
+                continue
+            rows.append(ScenarioRow(
+                id=spec.id,
+                title=spec.title,
+                persona=spec.persona,
+                expected_outcome=spec.expected_outcome,
+                status="inconclusive",
+                summary="scenario was planned but did not execute",
+                finding_counts={s.value: 0 for s in Severity},
+            ))
+
         return cls(
             run=run,
             executive_summary=executive_summary,
             severity_counts=counts,
             quality=quality,
+            scenario_rows=rows,
         )
 
 

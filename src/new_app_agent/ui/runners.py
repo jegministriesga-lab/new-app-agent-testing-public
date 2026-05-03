@@ -28,6 +28,7 @@ from .events import DoneEvent, ErrorEvent, EventEmitter, PhaseEvent
 from .models import AppConfig
 from .run_artifacts import RunArtifacts
 from .secrets import SecretsStore
+from ..throttle import ThrottledAnthropic, default_rate_cap
 
 
 async def _run_in_fresh_thread(func, /, *args, **kwargs):
@@ -48,10 +49,12 @@ def make_plan_runner(
     artifacts: RunArtifacts,
 ):
     async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
-        # max_retries=8 with the SDK's exponential backoff handles 429
-        # rate-limit blips that are common during multi-scenario runs
-        # against tier-1 input-tokens-per-minute caps.
-        client = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
+        # max_retries=8 catches transient 429 spikes the throttle didn't
+        # predict; the throttle below proactively spreads input-token
+        # usage across the rolling 60s window so we don't NEED the
+        # retries in steady state.
+        raw = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
+        client = ThrottledAnthropic(raw, tokens_per_minute=default_rate_cap())
         await emitter.emit(PhaseEvent(phase="planning", message=f"reading {Path(app.brief_path).name}"))
         plan = await asyncio.to_thread(
             plan_from_brief,
@@ -85,10 +88,12 @@ def make_execute_runner(
     reporter_model: str, artifacts: RunArtifacts,
 ):
     async def runner(*, run_id: UUID, emitter: EventEmitter, cancel_flag: asyncio.Event):
-        # max_retries=8 with the SDK's exponential backoff handles 429
-        # rate-limit blips that are common during multi-scenario runs
-        # against tier-1 input-tokens-per-minute caps.
-        client = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
+        # max_retries=8 catches transient 429 spikes the throttle didn't
+        # predict; the throttle below proactively spreads input-token
+        # usage across the rolling 60s window so we don't NEED the
+        # retries in steady state.
+        raw = anthropic.Anthropic(api_key=anthropic_key, max_retries=8)
+        client = ThrottledAnthropic(raw, tokens_per_minute=default_rate_cap())
         plan = load_plan(plan_path)
         brief_text = Path(app.brief_path).read_text(encoding="utf-8")
 
