@@ -157,7 +157,10 @@
         <h3>Per-persona credentials (PCO/Supabase)</h3>
         <template x-for="ps in currentApp.personas_seed" :key="ps.id">
           <div x-show="currentApp.auth_provider !== 'none'">
-            <h4 x-text="ps.id"></h4>
+            <h4>
+              <span x-text="ps.id"></span>
+              <span class="meta" x-text="(personaCredsStatus[ps.id]?.email && personaCredsStatus[ps.id]?.password) ? '✓ saved' : '⚠ not set'"></span>
+            </h4>
             <input :placeholder="`${currentApp.auth_provider} email`" x-model="personaCreds[ps.id].email">
             <input type="password" :placeholder="`${currentApp.auth_provider} password`" x-model="personaCreds[ps.id].password">
             <button type="button" @click="setPersonaCreds(ps.id)">Save creds</button>

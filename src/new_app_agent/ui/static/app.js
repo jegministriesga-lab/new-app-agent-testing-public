@@ -13,6 +13,7 @@ function app() {
     activeStream: null,
     savedPlans: [],
     planPhase: '',
+    personaCredsStatus: {},
     newAnthropicKey: '',
     newHmac: '',
     personaCreds: {},
@@ -70,6 +71,7 @@ function app() {
       const s = await fetch(`/api/apps/${id}/secrets/status`);
       const status = await s.json();
       this.hmacSetForCurrent = status.hmac;
+      this.personaCredsStatus = status.personas || {};
       const runs = await fetch(`/api/runs?app_id=${id}`);
       this.runs = (await runs.json()).slice(0, 20);
       const sp = await fetch(`/api/apps/${id}/saved-plans`);
@@ -275,6 +277,9 @@ function app() {
         }),
       });
       c.email = ''; c.password = '';
+      // Refresh status indicators without leaving the edit form.
+      const s = await fetch(`/api/apps/${this.currentApp.id}/secrets/status`);
+      this.personaCredsStatus = (await s.json()).personas || {};
     },
 
     timeline: [],
