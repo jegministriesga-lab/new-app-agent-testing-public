@@ -83,6 +83,17 @@ function app() {
       this.route = 'app-detail';
     },
 
+    removePlanPersona(i) {
+      const p = this.currentPlan.personas[i];
+      const refs = this.currentPlan.scenarios.filter(s => s.persona === p.id).length;
+      const msg = refs > 0
+        ? `Remove persona "${p.id}"? This will also delete ${refs} scenario(s) assigned to them.`
+        : `Remove persona "${p.id}"?`;
+      if (!confirm(msg)) return;
+      this.currentPlan.scenarios = this.currentPlan.scenarios.filter(s => s.persona !== p.id);
+      this.currentPlan.personas.splice(i, 1);
+    },
+
     async deleteSavedPlan(planRunId) {
       if (!confirm('Delete this saved plan? This removes the plan.yaml from disk.')) return;
       const r = await fetch(`/api/apps/${this.currentApp.id}/saved-plans/${planRunId}`, {method: 'DELETE'});

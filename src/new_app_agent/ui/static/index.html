@@ -207,6 +207,7 @@
               <span x-text="p.id"></span>
               <span class="meta" x-text="p.description"></span>
               <input x-model="p.pco_id" placeholder="user UUID">
+              <button type="button" @click="removePlanPersona(i)">✕</button>
             </div>
           </template>
 
