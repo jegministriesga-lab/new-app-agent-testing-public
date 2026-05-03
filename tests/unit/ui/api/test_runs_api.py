@@ -40,6 +40,52 @@ def _seed_run(client, tmp_base: Path, *, html="<h1>x</h1>", md="# x"):
     return rid
 
 
+def _seed_plan_only(tmp_base: Path):
+    """Create a plan.yaml with no run.json sibling (a saved-but-unexecuted plan)."""
+    rid = uuid4()
+    run_dir = tmp_base / "runs" / "bap" / str(rid)
+    run_dir.mkdir(parents=True)
+    (run_dir / "plan.yaml").write_text(
+        "version: 1\napp: BAP\ngenerated_at: '2026-05-03T10:00:00Z'\n"
+        "personas:\n  - id: a\n    description: A\n    pco_id: ''\n    custom_fields: {}\n"
+        "  - id: b\n    description: B\n    pco_id: ''\n    custom_fields: {}\n"
+        "scenarios:\n  - id: s01\n    title: t\n    persona: a\n    test_for: [permissions]\n    expected_outcome: ok\n",
+        encoding="utf-8",
+    )
+    return rid
+
+
+def test_list_saved_plans_empty_returns_empty(client):
+    _make_app(client)
+    r = client.get("/api/apps/bap/saved-plans")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_list_saved_plans_returns_plan_only_runs(client, tmp_path):
+    _make_app(client)
+    rid = _seed_plan_only(tmp_path)
+    r = client.get("/api/apps/bap/saved-plans")
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body) == 1
+    assert body[0]["run_id"] == str(rid)
+    assert body[0]["persona_count"] == 2
+    assert body[0]["scenario_count"] == 1
+
+
+def test_list_saved_plans_excludes_executed_runs(client, tmp_path):
+    _make_app(client)
+    _seed_run(client, tmp_path)  # has run.json — should be excluded
+    r = client.get("/api/apps/bap/saved-plans")
+    assert r.json() == []
+
+
+def test_list_saved_plans_unknown_app_404(client):
+    r = client.get("/api/apps/nope/saved-plans")
+    assert r.status_code == 404
+
+
 def test_list_runs_empty(client, tmp_path):
     _make_app(client)
     r = client.get("/api/runs?app_id=bap")

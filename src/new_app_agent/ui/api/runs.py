@@ -27,6 +27,14 @@ def list_runs(request: Request, app_id: str | None = None) -> list[dict]:
     return out
 
 
+@router.get("/apps/{app_id}/saved-plans")
+def list_saved_plans(request: Request, app_id: str) -> list[dict]:
+    state = request.app.state
+    if state.registry.get(app_id) is None:
+        raise HTTPException(status_code=404, detail=f"app {app_id} not found")
+    return state.artifacts.list_saved_plans(app_id)
+
+
 @router.get("/runs/{run_id}")
 def get_run(request: Request, run_id: UUID) -> dict:
     state = request.app.state

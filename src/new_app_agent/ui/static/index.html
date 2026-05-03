@@ -51,6 +51,17 @@
             <button @click="route='edit-app'">Edit</button>
             <button class="danger" @click="deleteApp(currentApp.id)">Delete</button>
           </div>
+          <h3 x-show="savedPlans.length > 0">Saved plans (not yet executed)</h3>
+          <ul class="runlist" x-show="savedPlans.length > 0">
+            <template x-for="sp in savedPlans" :key="sp.run_id">
+              <li>
+                <span x-text="sp.generated_at"></span>
+                — <span x-text="`${sp.persona_count} personas, ${sp.scenario_count} scenarios`"></span>
+                <button type="button" @click="executeSavedPlan(sp.run_id)" :disabled="!canExecute">Execute</button>
+              </li>
+            </template>
+          </ul>
+
           <h3>Run history (last 20)</h3>
           <ul class="runlist">
             <template x-for="run in runs" :key="run.run_id">
@@ -176,7 +187,13 @@
     <section x-show="route==='plan-editor'" x-transition>
       <button @click="route='app-detail'">← back</button>
       <h2>Plan for <span x-text="currentApp?.name"></span></h2>
-      <p x-show="planLoading">Generating plan…</p>
+      <div x-show="planLoading" class="plan-progress">
+        <div class="spinner"></div>
+        <div>
+          <div><strong>Generating plan…</strong> <span class="meta">typically 30–90 seconds</span></div>
+          <div class="meta" x-text="planPhase || 'starting…'"></div>
+        </div>
+      </div>
       <template x-if="!planLoading && currentPlan">
         <div>
           <h3>Personas</h3>

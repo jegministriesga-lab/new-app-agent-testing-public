@@ -11,6 +11,8 @@ function app() {
     settings: null,
     activeRunId: null,
     activeStream: null,
+    savedPlans: [],
+    planPhase: '',
     newAnthropicKey: '',
     newHmac: '',
     personaCreds: {},
@@ -70,11 +72,24 @@ function app() {
       this.hmacSetForCurrent = status.hmac;
       const runs = await fetch(`/api/runs?app_id=${id}`);
       this.runs = (await runs.json()).slice(0, 20);
+      const sp = await fetch(`/api/apps/${id}/saved-plans`);
+      this.savedPlans = sp.ok ? await sp.json() : [];
       this.personaCreds = {};
       for (const ps of this.currentApp.personas_seed) {
         this.personaCreds[ps.id] = { email: '', password: '' };
       }
       this.route = 'app-detail';
+    },
+
+    async executeSavedPlan(planRunId) {
+      const r = await fetch(`/api/apps/${this.currentApp.id}/execute`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({plan_run_id: planRunId}),
+      });
+      if (!r.ok) { alert(`Execute failed: ${await r.text()}`); return; }
+      const { run_id } = await r.json();
+      this.activeRunId = run_id;
+      this.route = 'live-run';
     },
 
     async createApp() {
@@ -103,6 +118,7 @@ function app() {
     async startPlan(appId) {
       this.route = 'plan-editor';
       this.planLoading = true;
+      this.planPhase = '';
       this.currentPlan = null;
       const r = await fetch(`/api/apps/${appId}/plan`, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -116,7 +132,13 @@ function app() {
       const { run_id } = await r.json();
       this.planRunId = run_id;
       // Wait via SSE for the DoneEvent, then GET the plan YAML.
-      await this.waitForPlanComplete(run_id);
+      try {
+        await this.waitForPlanComplete(run_id);
+      } catch (e) {
+        alert(`Plan failed: ${e.message}`);
+        this.planLoading = false; this.route = 'app-detail';
+        return;
+      }
       await this.loadPlanYaml(run_id);
       this.planLoading = false;
     },
@@ -124,8 +146,26 @@ function app() {
     waitForPlanComplete(runId) {
       return new Promise((resolve, reject) => {
         const es = new EventSource(`/api/runs/${runId}/stream`);
-        es.addEventListener('done', () => { es.close(); resolve(); });
-        es.addEventListener('error', () => { es.close(); reject(new Error('plan stream errored')); });
+        es.addEventListener('phase', (e) => {
+          try {
+            const d = JSON.parse(e.data);
+            this.planPhase = d.message ? `${d.phase}: ${d.message}` : d.phase;
+          } catch (_) {}
+        });
+        es.addEventListener('done', (e) => {
+          try {
+            const d = JSON.parse(e.data);
+            if (d.status === 'failed') { es.close(); reject(new Error('planner failed — see server logs')); return; }
+          } catch (_) {}
+          es.close(); resolve();
+        });
+        es.addEventListener('error', (e) => {
+          if (e.data) {
+            let msg = '';
+            try { msg = JSON.parse(e.data).message || ''; } catch (_) { msg = e.data; }
+            es.close(); reject(new Error(msg || 'plan stream errored'));
+          }
+        });
       });
     },
 

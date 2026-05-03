@@ -87,3 +87,28 @@ class RunArtifacts:
             if meta.exists():
                 out.append(json.loads(meta.read_text(encoding="utf-8")))
         return out
+
+    def list_saved_plans(self, app_id: str) -> list[dict]:
+        """Return plan-only runs (plan.yaml exists, run.json does not)."""
+        app_dir = self._base / app_id
+        if not app_dir.exists():
+            return []
+        import yaml  # local import — only needed here
+        out: list[dict] = []
+        for run_dir in sorted(app_dir.iterdir(), reverse=True):
+            plan_path = run_dir / "plan.yaml"
+            run_json = run_dir / "run.json"
+            if not plan_path.exists() or run_json.exists():
+                continue
+            try:
+                data = yaml.safe_load(plan_path.read_text(encoding="utf-8")) or {}
+            except yaml.YAMLError:
+                continue
+            out.append({
+                "run_id": run_dir.name,
+                "app_id": app_id,
+                "generated_at": data.get("generated_at"),
+                "persona_count": len(data.get("personas") or []),
+                "scenario_count": len(data.get("scenarios") or []),
+            })
+        return out
