@@ -70,7 +70,7 @@ def plan_from_brief(
     brief_text = brief_path.read_text(encoding="utf-8")
     response = client.messages.create(
         model=model,
-        max_tokens=16384,
+        max_tokens=32768,
         system=_system_prompt(),
         tools=[_PLANNER_TOOL],
         tool_choice={"type": "tool", "name": "emit_plan"},
@@ -78,12 +78,24 @@ def plan_from_brief(
     )
     if response.stop_reason == "max_tokens":
         raise PlannerError(
-            "Planner output truncated by max_tokens. The brief likely produced more "
-            "personas/scenarios than fit in 16k output tokens — split the brief into "
-            "smaller pieces or raise max_tokens further in planner.py."
+            "Planner output truncated by max_tokens. Even at 32k output tokens the "
+            "brief produced more personas/scenarios than fit. Split the brief into "
+            "smaller scopes (e.g. one brief per major workflow) or switch the planner "
+            "model to Sonnet (CLAUDE_MODEL env var) which supports 64k output."
         )
     raw = _extract_tool_input(response)
-    output = PlannerOutput.model_validate(raw)
+    try:
+        output = PlannerOutput.model_validate(raw)
+    except Exception as e:
+        import json as _json
+        keys = list(raw.keys()) if isinstance(raw, dict) else type(raw).__name__
+        n_personas = len(raw.get("personas", [])) if isinstance(raw, dict) else "?"
+        n_scenarios = len(raw.get("scenarios", [])) if isinstance(raw, dict) else "?"
+        raise PlannerError(
+            f"Planner output failed schema validation. "
+            f"stop_reason={response.stop_reason!r}, top-level keys={keys}, "
+            f"personas={n_personas}, scenarios={n_scenarios}. Underlying error: {e}"
+        ) from e
 
     if "BRIEF_LACKS_PERMISSIONS" in output.concerns:
         raise PlannerError(
