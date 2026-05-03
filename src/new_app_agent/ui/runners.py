@@ -126,9 +126,13 @@ def make_execute_runner(
                 )
             scenario_results.append(result)
 
+        cleanup_actor = next(
+            (p.pco_id for p in plan.personas if p.pco_id), ""
+        )
         cleanup = await asyncio.to_thread(
             cleanup_run, base_url=app.url, secret=hmac_secret, run_id=run_id,
             path_prefix=app.test_mode_path_prefix,
+            actor_user_id=cleanup_actor,
             event_emitter=emitter,
         )
         finished = datetime.now(timezone.utc)

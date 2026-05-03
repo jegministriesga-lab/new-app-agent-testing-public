@@ -50,13 +50,13 @@ class TestModeClient:
         kw.setdefault("headers", {}).update(self._headers(user_id=user_id))
         return self._client.post(path, **kw)
 
-    def cleanup(self) -> dict[str, int]:
-        resp = self.post(f"{self._prefix}/admin/test/cleanup")
+    def cleanup(self, *, user_id: str = "") -> dict[str, int]:
+        resp = self.post(f"{self._prefix}/admin/test/cleanup", user_id=user_id)
         resp.raise_for_status()
         return resp.json().get("deleted", {})
 
-    def status_live_test_records(self) -> int:
-        resp = self.get(f"{self._prefix}/admin/test/status")
+    def status_live_test_records(self, *, user_id: str = "") -> int:
+        resp = self.get(f"{self._prefix}/admin/test/status", user_id=user_id)
         resp.raise_for_status()
         return int(resp.json()["live_test_records"])
 
